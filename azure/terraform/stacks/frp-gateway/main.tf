@@ -2,6 +2,7 @@ locals {
   default_tags = {
     owner   = "clee231@acmuic.org"
     project = "umapyoi-gateway"
+    SIG     = "umapyoi-gateway"
   }
 }
 
