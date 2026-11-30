@@ -1,11 +1,10 @@
 ---
 provider:
   name: azure
+# Bootstrap this account with the Azure-assigned client ID (see README.md).
 serviceAccount:
+  create: false
   name: externaldns
-  annotations:
-    azure.workload.identity/client-id: f995b4bc-00a0-4912-9a1a-da9f74407cb8
-    azure.workload.identity/tenant-id: cad5e02f-bae4-42d6-a06e-4377dd3e386f
 podLabels:
   azure.workload.identity/use: "true"
 extraVolumes:
@@ -20,12 +19,16 @@ extraArgs:
   azure-config-file: /etc/kubernetes/azure.json
 policy: upsert-only
 registry: txt
-# Preserve ownership of records created by the existing controller.
-txtOwnerId: default
+txtOwnerId: umapyoi
+# Store ownership separately so CNAMEs can use their own record names.
+txtPrefix: "externaldns-"
 domainFilters:
-  - acmuic.org
+  - umapyoi.acmuic.org
+# Terraform publishes the issuer before this controller can authenticate.
+excludeDomains:
+  - k8s-oidc.umapyoi.acmuic.org
 # ACME solver Ingresses must not publish the internal load balancer address.
-labelFilter: acme.cert-manager.io/dns01-solver!=true
+labelFilter: acme.cert-manager.io/http01-solver!=true
 # Keep the target annotations used by the existing IngressRoutes.
 annotationPrefix: external-dns.alpha.kubernetes.io/
 sources:

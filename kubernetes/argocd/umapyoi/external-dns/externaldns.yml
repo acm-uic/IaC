@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: externaldns-azure-config
-  namespace: externaldns
+  namespace: external-dns
 data:
   azure.json: |
     {
