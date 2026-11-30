@@ -1,8 +1,9 @@
 # Prerequisites:
 # - Configure the Umapyoi API server with:
 #   --service-account-issuer=https://k8s-oidc.umapyoi.acmuic.org
+#   --service-account-jwks-uri=https://k8s-oidc.umapyoi.acmuic.org/openid/v1/jwks
 # - Create the k8s-oidc-tls secret in this namespace with a certificate for
-#   k8s-oidc.umapyoi.acmuic.org before exposing the Gateway publicly.
+#   k8s-oidc.umapyoi.acmuic.org before exposing the shared Cilium Ingress publicly.
 ---
 apiVersion: v1
 kind: Namespace
@@ -116,7 +117,7 @@ spec:
               port: http
       initContainers:
         - name: publish-discovery-documents
-          image: bitnami/kubectl:1.32
+          image: alpine/kubectl:1.37.1
           command:
             - /bin/sh
             - -ec
@@ -148,39 +149,27 @@ spec:
       port: 80
       targetPort: http
 ---
-apiVersion: gateway.networking.k8s.io/v1
-kind: Gateway
+apiVersion: networking.k8s.io/v1
+kind: Ingress
 metadata:
   name: oidc-discovery
   namespace: workload-identity-system
+  annotations:
+    ingress.cilium.io/loadbalancer-mode: shared
 spec:
-  gatewayClassName: cilium
-  listeners:
-    - name: https
-      protocol: HTTPS
-      port: 443
-      hostname: k8s-oidc.umapyoi.acmuic.org
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: k8s-oidc-tls
-      allowedRoutes:
-        namespaces:
-          from: Same
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: oidc-discovery
-  namespace: workload-identity-system
-spec:
-  parentRefs:
-    - name: oidc-discovery
-      sectionName: https
-  hostnames:
-    - k8s-oidc.umapyoi.acmuic.org
+  ingressClassName: cilium
+  tls:
+    - hosts:
+        - k8s-oidc.umapyoi.acmuic.org
+      secretName: k8s-oidc-tls
   rules:
-    - backendRefs:
-        - name: oidc-discovery
-          port: 80
+    - host: k8s-oidc.umapyoi.acmuic.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oidc-discovery
+                port:
+                  number: 80
