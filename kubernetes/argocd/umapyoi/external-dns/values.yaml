@@ -1,4 +1,6 @@
 ---
+# Enable alongside the Azure federated credential after the signing-key maintenance.
+replicaCount: 0
 provider:
   name: azure
 # Bootstrap this account with the Azure-assigned client ID (see README.md).
