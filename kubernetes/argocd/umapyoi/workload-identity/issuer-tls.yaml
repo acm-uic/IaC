@@ -1,0 +1,31 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt
+  namespace: workload-identity-system
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: cilium
+            ingressTemplate:
+              metadata:
+                annotations:
+                  ingress.cilium.io/loadbalancer-mode: shared
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: k8s-oidc
+  namespace: workload-identity-system
+spec:
+  secretName: k8s-oidc-tls
+  dnsNames:
+    - k8s-oidc.umapyoi.acmuic.org
+  issuerRef:
+    name: letsencrypt
+    kind: Issuer

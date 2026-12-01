@@ -5,7 +5,15 @@ resource "azurerm_user_assigned_identity" "umapyoi_externaldns" {
   tags                = { SIG = "SIGSysAdmin" }
 }
 
+variable "enable_umapyoi_externaldns_federation" {
+  description = "Enable token exchange after the Umapyoi service-account signing key rotation."
+  type        = bool
+  default     = false
+}
+
 resource "azurerm_federated_identity_credential" "umapyoi_externaldns" {
+  count = var.enable_umapyoi_externaldns_federation ? 1 : 0
+
   name                = "umapyoi-externaldns"
   resource_group_name = azurerm_user_assigned_identity.umapyoi_externaldns.resource_group_name
   parent_id           = azurerm_user_assigned_identity.umapyoi_externaldns.id
