@@ -41,4 +41,4 @@ The Azure `acm-general` stack delegates `umapyoi.acmuic.org` and creates the `um
    )
    ```
 
-After Argo CD syncs, check `kubectl --context admin@umapyoi -n external-dns logs deployment/external-dns`. For a published application, confirm its record set and the corresponding `externaldns-` TXT record in the child zone. A shared Cilium Ingress served through the public tunnel can set `external-dns.alpha.kubernetes.io/target: tunnel.acmuic.org` to publish a CNAME when its load balancer status has no public address.
+After Argo CD syncs, check `kubectl --context admin@umapyoi -n external-dns logs deployment/external-dns`. For a published application, confirm its record set and the corresponding `externaldns-` TXT record in the child zone. A shared Cilium Ingress served through the public tunnel can set `external-dns.alpha.kubernetes.io/target: tunnel.umapyoi.acmuic.org` to publish a CNAME when its load balancer status has no public address.

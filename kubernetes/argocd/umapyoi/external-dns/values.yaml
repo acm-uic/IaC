@@ -24,9 +24,10 @@ txtOwnerId: umapyoi
 txtPrefix: "externaldns-"
 domainFilters:
   - umapyoi.acmuic.org
-# Terraform publishes the issuer before this controller can authenticate.
+# Terraform owns the gateway addresses and the issuer CNAME.
 excludeDomains:
   - k8s-oidc.umapyoi.acmuic.org
+  - tunnel.umapyoi.acmuic.org
 # ACME solver Ingresses must not publish the internal load balancer address.
 labelFilter: acme.cert-manager.io/http01-solver!=true
 # Keep the target annotations used by the existing IngressRoutes.
