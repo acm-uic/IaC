@@ -158,6 +158,8 @@ metadata:
   name: oidc-discovery
   namespace: workload-identity-system
   annotations:
+    # FRP provides the public endpoint, so this Ingress has no load-balancer address.
+    argocd.argoproj.io/ignore-healthcheck: "true"
     ingress.cilium.io/loadbalancer-mode: shared
     # Let the exact HTTP-01 challenge route reach cert-manager. NGINX redirects discovery.
     ingress.cilium.io/force-https: disabled
