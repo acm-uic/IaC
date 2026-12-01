@@ -4,7 +4,7 @@ The Azure `acm-general` stack delegates `umapyoi.acmuic.org` and creates the `um
 
 ## Before the first sync
 
-1. Apply the Azure changes from #234. Configure the API server issuer and public JWKS URI and install the TLS certificate as described in the [discovery manifest](../workload-identity/openid-configuration-serve.yaml). If the discovery pods started before the API server was configured, restart the deployment to refresh the published documents.
+1. Apply the Azure changes from #234. Configure the API server issuer and public JWKS URI as described in the [discovery manifest](../workload-identity/openid-configuration-serve.yaml). cert-manager provisions the public TLS certificate. If the discovery pods started before the API server was configured, restart the deployment to refresh the published documents.
 2. Verify the delegation and both public discovery URLs. The issuer hostname is a Terraform-managed CNAME to the public tunnel.
 
    ```sh
@@ -41,4 +41,6 @@ The Azure `acm-general` stack delegates `umapyoi.acmuic.org` and creates the `um
    )
    ```
 
-After Argo CD syncs, check `kubectl --context admin@umapyoi -n external-dns logs deployment/external-dns`. For a published application, confirm its record set and the corresponding `externaldns-` TXT record in the child zone. A shared Cilium Ingress served through the public tunnel can set `external-dns.alpha.kubernetes.io/target: tunnel.umapyoi.acmuic.org` to publish a CNAME when its load balancer status has no public address.
+The initial deployment has zero replicas and Azure token exchange is disabled. After the cluster signing-key rotation, refresh the discovery deployment and confirm that the public JWKS contains only the intended verification keys. Set `enable_umapyoi_externaldns_federation = true` in the production `acm-general` variables and apply. Then set `replicaCount: 1` in the ExternalDNS chart values.
+
+After Argo CD syncs the running controller, check `kubectl --context admin@umapyoi -n external-dns logs deployment/external-dns`. For a published application, confirm its record set and the corresponding `externaldns-` TXT record in the child zone. A shared Cilium Ingress served through the public tunnel can set `external-dns.alpha.kubernetes.io/target: tunnel.umapyoi.acmuic.org` to publish a CNAME when its load balancer status has no public address.
