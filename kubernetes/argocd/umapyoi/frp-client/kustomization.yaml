@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - networkpolicy.yaml
+  - ingress-address.yaml
 configMapGenerator:
   - name: frpc-config
     files:

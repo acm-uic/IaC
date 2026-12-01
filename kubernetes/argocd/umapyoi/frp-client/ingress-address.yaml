@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: frp-ingress-address
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: frp-ingress-address
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 90
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: frp-ingress-address
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: publish
+              image: docker.io/alpine/kubectl:1.37.1@sha256:a5d0fbecab3f7b6c2ab7398f1daa73a3e0ed6ece18556d21698233e9e3759cc7
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  kubectl --cache-dir=/tmp/kubectl apply --server-side \
+                    --field-manager=frp-ingress-address --subresource=status -f - <<EOF
+                  apiVersion: v1
+                  kind: Service
+                  metadata:
+                    name: cilium-ingress
+                    namespace: kube-system
+                  status:
+                    loadBalancer:
+                      ingress:
+                        - hostname: "${FRP_GATEWAY:?FRP_GATEWAY is required}"
+                  EOF
+              env:
+                - name: FRP_GATEWAY
+                  valueFrom:
+                    configMapKeyRef:
+                      name: frpc-settings
+                      key: FRP_GATEWAY
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 96Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}
