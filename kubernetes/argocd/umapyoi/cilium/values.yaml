@@ -25,6 +25,11 @@ cgroup:
   autoMount:
     enabled: false
   hostRoot: /sys/fs/cgroup
+# The agents and Envoy must use the same xDS protocol.
+envoy:
+  xdsMode: ads
+  rollOutPods: true
+
 # Public application Ingresses opt into the shared Service individually.
 ingressController:
   enabled: true

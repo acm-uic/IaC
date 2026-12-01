@@ -6,6 +6,6 @@ source_cidrs = {
   # forwarded_ssh = ["198.51.100.42/32"]
 }
 
-# Enable only when the records are approved and ownership is clear.
-# dns = { zone = "acmuic.org", resource_group = "acm-general", labels = ["tunnel"] }
+# The acm-general stack owns tunnel.umapyoi.acmuic.org. Use dns for other approved static records.
+# dns = { zone = "acmuic.org", resource_group = "acm-general", labels = ["gateway-canary"] }
 # budget = { amount = 15, start_date = "2026-11-01T00:00:00Z", emails = ["ops@example.org"] }

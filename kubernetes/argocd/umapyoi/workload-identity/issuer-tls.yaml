@@ -22,6 +22,8 @@ kind: Certificate
 metadata:
   name: k8s-oidc
   namespace: workload-identity-system
+  annotations:
+    cert-manager.io/issue-temporary-certificate: "true"
 spec:
   secretName: k8s-oidc-tls
   dnsNames:

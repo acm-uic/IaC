@@ -52,6 +52,10 @@ data:
       server_name _;
       default_type application/json;
 
+      if ($http_x_forwarded_proto = http) {
+        return 308 https://k8s-oidc.umapyoi.acmuic.org$request_uri;
+      }
+
       location / {
         root /usr/share/nginx/html;
       }
@@ -155,6 +159,8 @@ metadata:
   namespace: workload-identity-system
   annotations:
     ingress.cilium.io/loadbalancer-mode: shared
+    # Let the exact HTTP-01 challenge route reach cert-manager. NGINX redirects discovery.
+    ingress.cilium.io/force-https: disabled
 spec:
   ingressClassName: cilium
   tls:

@@ -22,9 +22,9 @@ The commands below assume Bash, jq, OpenSSL, Azure CLI and kubectl. Run them onl
 set -euo pipefail
 umask 077
 cd "${FRP_CREDENTIALS:?set the protected credential directory}"
-openssl x509 -in server.crt -noout -checkhost tunnel.acmuic.org
+openssl x509 -in server.crt -noout -checkhost tunnel.umapyoi.acmuic.org
 # For an intermediate CA, also pass -untrusted intermediates.pem.
-openssl verify -purpose sslserver -verify_hostname tunnel.acmuic.org -CAfile ca.crt server.crt
+openssl verify -purpose sslserver -verify_hostname tunnel.umapyoi.acmuic.org -CAfile ca.crt server.crt
 diff <(openssl x509 -in server.crt -pubkey -noout) <(openssl pkey -in server.key -pubout)
 
 # First issuance only. Retain the token for certificate-only rotation.
@@ -43,7 +43,7 @@ Umapyoi had no secret-sync operator at inspection. Stage the client token and CA
 ```bash
 client=kubernetes/argocd/umapyoi/frp-client
 kubectl --context admin@umapyoi apply -f "$client/namespace.yaml"
-kubectl --context admin@umapyoi -n frp-system create secret generic frp-client-auth-v1 \
+kubectl --context admin@umapyoi -n frp-system create secret generic frp-client-auth-v3 \
   --from-file=token="$FRP_CREDENTIALS/token" --from-file=ca.crt="$FRP_CREDENTIALS/ca.crt" \
   --dry-run=client -o json | jq '.immutable = true' | kubectl --context admin@umapyoi create -f -
 ```
@@ -89,7 +89,7 @@ The encrypted Azure Blob backend uses the organization's existing account and co
 
 ## Route applications and verify cutover
 
-1. After DNS authorization, publish A and AAAA records for `tunnel.acmuic.org` using the public addresses in the OpenTofu apply job outputs. For Azure DNS in `acm-general`, enable the commented `dns` object and include the label `tunnel`. Add approved application labels later. Check existing record ownership, CNAMEs and any external-dns TXT ownership before assigning OpenTofu ownership. External providers can publish the same address pair. Keep one owner per record set.
+1. Apply the `acm-general` DNS stack after the gateway public IPs exist. It publishes `tunnel.umapyoi.acmuic.org` as A and AAAA aliases to those resources. Confirm both answers match the gateway outputs. For the existing gateway, follow the [hostname cutover](OPERATIONS.md#move-the-tunnel-hostname) before changing the client.
 2. Configure the application's own Ingress with `spec.ingressClassName: cilium`, `ingress.cilium.io/loadbalancer-mode: shared`, its backend Service and a TLS Secret covering its host. Umapyoi's default Ingress mode is dedicated. A dedicated Ingress or a Gateway API listener has a different frontend. Verify that Cilium generates an Envoy configuration referencing the shared Service. Its synthetic EndpointSlice and empty external LoadBalancer status are expected on this path. frpc uses its ClusterIP.
 3. Choose the application's issuer with its owner. For cert-manager HTTP-01, use `http01.ingress.ingressClassName: cilium` and add `ingress.cilium.io/loadbalancer-mode: shared` to the solver's `ingressTemplate.metadata.annotations`. Validate the challenge path and any redirect on both families using a staging issuer before production issuance. DNS-01 needs a working authoritative DNS solver and a successful TXT challenge. Keep application certificate issuance, storage and renewals in the cluster. [Cilium Ingress modes](https://docs.cilium.io/en/stable/network/servicemesh/ingress/) · [cert-manager HTTP-01 configuration](https://cert-manager.io/docs/configuration/acme/http01/)
 4. Review `settings.env` and the credential revision in the [Umapyoi manifests](../../../../kubernetes/argocd/umapyoi/frp-client/). The gateway setting must match the server certificate SAN. Umapyoi’s root Argo CD Application watches the [Manifests directory](../../../../kubernetes/argocd/umapyoi/Manifests/). It picks up [frp-client.yaml](../../../../kubernetes/argocd/umapyoi/Manifests/frp-client.yaml), which syncs the client manifests from `main` independently of the Azure workflow. Kustomize hashes both configuration ConfigMaps, and the Deployment's Recreate strategy avoids overlapping remote registrations. A container exit is restarted by Kubernetes. A network interruption is retried inside frpc.
