@@ -43,7 +43,7 @@ Umapyoi had no secret-sync operator at inspection. Stage the client token and CA
 ```bash
 client=kubernetes/argocd/umapyoi/frp-client
 kubectl --context admin@umapyoi apply -f "$client/namespace.yaml"
-kubectl --context admin@umapyoi -n frp-system create secret generic frp-client-auth-v1 \
+kubectl --context admin@umapyoi -n frp-system create secret generic frp-client-auth-v3 \
   --from-file=token="$FRP_CREDENTIALS/token" --from-file=ca.crt="$FRP_CREDENTIALS/ca.crt" \
   --dry-run=client -o json | jq '.immutable = true' | kubectl --context admin@umapyoi create -f -
 ```
