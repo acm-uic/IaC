@@ -1,0 +1,43 @@
+---
+# Enable alongside the Azure federated credential after the signing-key maintenance.
+replicaCount: 0
+provider:
+  name: azure
+# Bootstrap this account with the Azure-assigned client ID (see README.md).
+serviceAccount:
+  create: false
+  name: externaldns
+podLabels:
+  azure.workload.identity/use: "true"
+extraVolumes:
+  - name: azure-config
+    configMap:
+      name: externaldns-azure-config
+extraVolumeMounts:
+  - name: azure-config
+    mountPath: /etc/kubernetes
+    readOnly: true
+extraArgs:
+  azure-config-file: /etc/kubernetes/azure.json
+policy: upsert-only
+registry: txt
+txtOwnerId: umapyoi
+# Store ownership separately so CNAMEs can use their own record names.
+txtPrefix: "externaldns-"
+domainFilters:
+  - umapyoi.acmuic.org
+# Terraform owns the gateway addresses and the issuer CNAME.
+excludeDomains:
+  - k8s-oidc.umapyoi.acmuic.org
+  - tunnel.umapyoi.acmuic.org
+# ACME solver Ingresses must not publish the internal load balancer address.
+labelFilter: acme.cert-manager.io/http01-solver!=true
+# Keep the target annotations used by the existing IngressRoutes.
+annotationPrefix: external-dns.alpha.kubernetes.io/
+sources:
+  - service
+  - ingress
+  - gateway-httproute
+  - gateway-tcproute
+  - gateway-tlsroute
+  - gateway-udproute

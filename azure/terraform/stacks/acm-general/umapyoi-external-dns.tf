@@ -1,8 +1,16 @@
+locals {
+  umapyoi_tags = {
+    owner   = "clee231@acmuic.org"
+    project = "umapyoi"
+    SIG     = "SIGSysAdmin"
+  }
+}
+
 resource "azurerm_user_assigned_identity" "umapyoi_externaldns" {
   name                = "umapyoi-externaldns"
   resource_group_name = azurerm_resource_group.acm_general.name
   location            = azurerm_resource_group.acm_general.location
-  tags                = { SIG = "SIGSysAdmin" }
+  tags                = local.umapyoi_tags
 }
 
 variable "enable_umapyoi_externaldns_federation" {
