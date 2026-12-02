@@ -7,13 +7,17 @@ spec:
   destination:
     namespace: cert-manager
     server: https://kubernetes.default.svc
-  source:
-    path: kubernetes/argocd/umapyoi/cert-manager
-    repoURL: git@github.com:acm-uic/IaC.git
-    targetRevision: HEAD
-    directory:
-      recurse: true
-  sources: []
+  sources:
+    - path: kubernetes/argocd/umapyoi/cert-manager
+      repoURL: git@github.com:acm-uic/IaC.git
+      targetRevision: HEAD
+    - path: kubernetes/argocd/umapyoi/cert-manager
+      repoURL: git@github.com:acm-uic/IaC.git
+      targetRevision: HEAD
+      directory:
+        recurse: true
+        include: "*.{yaml,yml}"
+        exclude: "{cert_manager,kustomization}.{yaml,yml}"
   project: infra
   syncPolicy:
     automated:
