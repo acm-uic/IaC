@@ -11,9 +11,9 @@ patches:
         namespace: cert-manager
       spec:
         template:
-          metadata: # Labeling to use Azure workload identity
+          metadata: 
             labels:
-              azure.workload.identity/use: "true"
+              azure.workload.identity/use: "true" # Labeling to use Azure workload identity
           spec:
             containers:
               - name: cert-manager-controller
