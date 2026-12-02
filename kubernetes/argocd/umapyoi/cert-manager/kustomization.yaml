@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cert_manager.yaml
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cert-manager
+        namespace: cert-manager
+      spec:
+        template:
+          metadata: # Labeling to use Azure workload identity
+            labels:
+              azure.workload.identity/use: "true"
+          spec:
+            containers:
+              - name: cert-manager-controller
+                args: # Modify the arguments list (everything is the default in .yaml except for the addition of --enable-gateway-api)
+                  - --v=2
+                  - --cluster-resource-namespace=$(POD_NAMESPACE)
+                  - --leader-election-namespace=kube-system
+                  - --acme-http01-solver-image=quay.io/jetstack/cert-manager-acmesolver:v1.21.3
+                  - --max-concurrent-challenges=60
+                  - --enable-gateway-api
