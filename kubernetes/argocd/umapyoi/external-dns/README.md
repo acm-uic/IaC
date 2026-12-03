@@ -1,6 +1,6 @@
 # Umapyoi ExternalDNS
 
-The Azure `acm-general` stack delegates `umapyoi.acmuic.org` and creates the `umapyoi-externaldns` managed identity. It grants that identity Reader on the resource group for zone discovery and DNS Zone Contributor on the child zone. ExternalDNS creates and updates records with the TXT owner ID `umapyoi`.
+The Azure `acm-general` stack delegates `umapyoi.acmuic.org` and creates the `umapyoi-externaldns` managed identity. It grants that identity Reader on the resource group for zone discovery and DNS Zone Contributor on the child zone. ExternalDNS uses the TXT owner ID `umapyoi` to track its records. With `policy: sync`, it removes owned records when their Kubernetes sources disappear. Terraform manages the excluded `tunnel` and `k8s-oidc` names.
 
 ## Before the first sync
 
@@ -41,6 +41,6 @@ The Azure `acm-general` stack delegates `umapyoi.acmuic.org` and creates the `um
    )
    ```
 
-The initial deployment has zero replicas and Azure token exchange is disabled. After the cluster signing-key rotation, refresh the discovery deployment and confirm that the public JWKS contains only the intended verification keys. Set `enable_umapyoi_externaldns_federation = true` in the production `acm-general` variables and apply. Then set `replicaCount: 1` in the ExternalDNS chart values.
+Production enables the Azure federated credential through `enable_umapyoi_externaldns_federation` in the `acm-general` variables. The chart runs one ExternalDNS replica. It authenticates with the `externaldns` service account and the public Umapyoi issuer.
 
 After Argo CD syncs the running controller, check `kubectl --context admin@umapyoi -n external-dns logs deployment/external-dns`. For a published application, confirm its record set and the corresponding `externaldns-` TXT record in the child zone. The FRP client’s `frp-ingress-address` CronJob publishes `FRP_GATEWAY` in the shared Service’s load-balancer status. Cilium copies that hostname to shared Ingresses, giving ExternalDNS a CNAME target.

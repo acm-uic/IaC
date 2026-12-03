@@ -1,6 +1,5 @@
 ---
-# Enable alongside the Azure federated credential after the signing-key maintenance.
-replicaCount: 0
+replicaCount: 1
 provider:
   name: azure
 # Bootstrap this account with the Azure-assigned client ID (see README.md).
@@ -19,7 +18,7 @@ extraVolumeMounts:
     readOnly: true
 extraArgs:
   azure-config-file: /etc/kubernetes/azure.json
-policy: upsert-only
+policy: sync
 registry: txt
 txtOwnerId: umapyoi
 # Store ownership separately so CNAMEs can use their own record names.
