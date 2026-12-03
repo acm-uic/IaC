@@ -5,4 +5,5 @@ additional_owner_ids = [
 ]
 
 # ExternalDNS
-public_domain_suffixes = ["acmuic.org"]
+public_domain_suffixes                = ["acmuic.org"]
+enable_umapyoi_externaldns_federation = true
