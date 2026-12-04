@@ -1,0 +1,32 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: gateway-system
+  labels:
+    umapyoi.acmuic.org/exposure: public
+spec:
+  gatewayClassName: cilium-frp
+  listeners:
+    - name: oidc-http
+      hostname: k8s-oidc.umapyoi.acmuic.org
+      port: 80
+      protocol: HTTP
+      allowedRoutes: &oidcRoutes
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: workload-identity-system
+        kinds:
+          - kind: HTTPRoute
+    - name: oidc-https
+      hostname: k8s-oidc.umapyoi.acmuic.org
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: k8s-oidc-tls
+            namespace: workload-identity-system
+      allowedRoutes: *oidcRoutes

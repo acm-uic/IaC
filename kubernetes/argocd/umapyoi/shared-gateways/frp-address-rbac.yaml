@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: publish-frp-address
+  namespace: gateway-system
+rules:
+  - apiGroups: [""]
+    resources: ["services/status"]
+    resourceNames: ["cilium-gateway-public"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: publish-frp-address
+  namespace: gateway-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: publish-frp-address
+subjects:
+  - kind: ServiceAccount
+    name: frp-ingress-address
+    namespace: frp-system

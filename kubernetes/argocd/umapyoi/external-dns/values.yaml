@@ -17,6 +17,7 @@ extraVolumeMounts:
     mountPath: /etc/kubernetes
     readOnly: true
 extraArgs:
+  gateway-label-filter: umapyoi.acmuic.org/exposure=public
   azure-config-file: /etc/kubernetes/azure.json
 policy: sync
 registry: txt
