@@ -56,7 +56,7 @@ resource "azurerm_dns_txt_record" "umapyoi_argocd_acme" {
   }
 }
 
-resource "azurerm_role_assignment" "umapyoi_gateway_acme" {
+resource "azurerm_role_assignment" "umapyoi_argocd_acme" {
   scope                = azurerm_dns_txt_record.umapyoi_argocd_acme.id
   role_definition_name = "DNS Zone Contributor"
   principal_id         = azurerm_user_assigned_identity.umapyoi_gateway_acme.principal_id
