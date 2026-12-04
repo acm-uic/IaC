@@ -33,6 +33,9 @@ envoy:
 # Public application Ingresses opt into the shared Service individually.
 ingressController:
   enabled: true
+  service:
+    # The FRP publisher owns this external hostname. LB IPAM handles the LAN Gateway.
+    loadBalancerClass: umapyoi.acmuic.org/frp
 
 gatewayAPI:
   enabled: true

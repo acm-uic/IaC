@@ -1,6 +1,8 @@
 apiVersion: cilium.io/v2alpha1
 kind: CiliumGatewayClassConfig
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
   name: lan
   namespace: gateway-system
 spec:
@@ -16,6 +18,8 @@ spec:
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   name: cilium-lan
 spec:
   controllerName: io.cilium/gateway-controller
@@ -52,6 +56,8 @@ spec:
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: umapyoi-lan
   name: internal
   namespace: gateway-system
   labels:

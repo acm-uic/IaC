@@ -10,12 +10,13 @@ spec:
       name: letsencrypt-account
     solvers:
       - http01:
-          ingress:
-            ingressClassName: cilium
-            ingressTemplate:
-              metadata:
-                annotations:
-                  ingress.cilium.io/loadbalancer-mode: shared
+          gatewayHTTPRoute:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: public
+                namespace: gateway-system
+                sectionName: oidc-http
 ---
 apiVersion: cert-manager.io/v1
 kind: Certificate

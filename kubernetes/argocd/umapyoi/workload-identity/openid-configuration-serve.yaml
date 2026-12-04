@@ -2,7 +2,7 @@
 # - Configure the Umapyoi API server with:
 #   --service-account-issuer=https://k8s-oidc.umapyoi.acmuic.org
 #   --service-account-jwks-uri=https://k8s-oidc.umapyoi.acmuic.org/openid/v1/jwks
-# cert-manager provisions k8s-oidc-tls through the shared Cilium Ingress.
+# cert-manager renews k8s-oidc-tls through the public Gateway HTTP listener.
 ---
 apiVersion: v1
 kind: Namespace
