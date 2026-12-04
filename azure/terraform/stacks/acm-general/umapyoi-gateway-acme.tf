@@ -40,7 +40,7 @@ resource "azurerm_role_assignment" "umapyoi_gateway_acme" {
 }
 
 # ArgoCD acme record 
-resource "azurerm_dns_txt_record" "umapyoi_gateway_acme" {
+resource "azurerm_dns_txt_record" "umapyoi_argocd_acme" {
   name                = "_acme-challenge.argocd"
   zone_name           = azurerm_dns_zone.umapyoi.name
   resource_group_name = azurerm_resource_group.acm_general.name
