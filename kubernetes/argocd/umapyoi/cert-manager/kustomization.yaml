@@ -23,3 +23,11 @@ patches:
                   - --leader-election-namespace=kube-system
                   - --max-concurrent-challenges=60
                   - --enable-gateway-api
+  - patch: |-
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: cert-manager
+        namespace: cert-manager
+        annotations:
+          azure.workload.identity/client-id: "649ab6e7-a524-4f6d-b2d4-0c709a303f4b"

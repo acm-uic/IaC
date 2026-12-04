@@ -1,6 +1,6 @@
 # Umapyoi FRP gateway
 
-One Ubuntu 24.04 VM in North Central US forwards TCP 80 and 443 over an outbound FRP tunnel to `cilium-ingress.kube-system.svc.cluster.local` on Umapyoi. Cilium terminates each application's TLS session. A separate TLS connection authenticates the gateway to frpc using the configured tunnel CA and DNS name. FRP authenticates the client with a 256-bit shared token.
+One Ubuntu 24.04 VM in North Central US forwards TCP 80 and 443 over an outbound FRP tunnel to `cilium-gateway-public.gateway-system.svc.cluster.local` on Umapyoi. Cilium terminates each application's TLS session. A separate TLS connection authenticates the gateway to frpc using the configured tunnel CA and DNS name. FRP authenticates the client with a 256-bit shared token.
 
 The [deployment results](VALIDATION.md) distinguish local traffic tests, live read-only checks, and outstanding public tests. The [monthly estimate](COST.md) is $13.64 in fixed retail charges before usage. Use the [operations guide](OPERATIONS.md) for upgrades, rotation and cutover checks.
 
@@ -9,7 +9,7 @@ The [deployment results](VALIDATION.md) distinguish local traffic tests, live re
 - Review the plan, the on-premises NAT egress addresses, application exposure, and the original-IP limitation below. Stage the client Secret and approve the client configuration before merging to `main`. Umapyoi’s Argo CD reconciles the client on its next sync. Review and authorize the Azure plan, including any DNS changes, before dispatching the apply.
 - Umapyoi has an IPv4-only Cilium Service. An IPv4 outbound control connection can serve visitors on both public address families. Obtain the site's actual public IPv4 NAT address from the network operator. Use a /32 or the smallest authorized prefix. Add IPv6 control sources only if the site can originate those connections. Egress must allow TCP 7000 to the gateway and cluster DNS. No inbound on-premises firewall rule is needed.
 - Verify the selected subscription and the `admin@umapyoi` context. The operator needs access to the existing state container using Entra ID (Storage Blob Data Contributor), permission to deploy the new resource group and assign a role on the existing vault secret. The issuer of the tunnel certificate and the operator who seeds the bundle can be separate identities. Register Microsoft.Compute, Network, ManagedIdentity and KeyVault in advance. Optional billing alerts require Microsoft.Consumption and an eligible subscription.
-- Review every Cilium Ingress using the shared listener. Anyone reaching the gateway can supply any Host header or SNI, including names without public DNS. Use dedicated Ingresses for internal-only services. Each public application needs an explicit shared Ingress and a working certificate. At inspection time Umapyoi had no application Ingress, Gateway, HTTPRoute, Issuer or ClusterIssuer.
+- Review HTTPRoutes attached to the public Gateway. FRP forwards traffic for any Host header or SNI sent to its public address. Attach LAN-only endpoints to the internal Gateway. [Umapyoi shared Gateways](../../../../kubernetes/argocd/umapyoi/shared-gateways/README.md)
 - Accept the visitor-IP limitation before cutover. The ingress sees a cluster-side peer. Rate limits, audit rules and IP allowlists based on visitor addresses require separate design. A token holder can register an allowed port when it is free and receive traffic intended for it. The VM and its administrators can see plaintext HTTP, connection metadata and the tunnel credentials. The application TLS private keys stay with Cilium. The pod can reach destinations permitted by cluster egress policy. Its supplied NetworkPolicy denies incoming connections.
 
 ## Stage credentials
@@ -90,36 +90,9 @@ The encrypted Azure Blob backend uses the organization's existing account and co
 ## Route applications and verify cutover
 
 1. Apply the `acm-general` DNS stack after the gateway public IPs exist. It publishes `tunnel.umapyoi.acmuic.org` as A and AAAA aliases to those resources. Confirm both answers match the gateway outputs. For the existing gateway, follow the [hostname cutover](OPERATIONS.md#move-the-tunnel-hostname) before changing the client.
-2. Configure the application's own Ingress with `spec.ingressClassName: cilium`, `ingress.cilium.io/loadbalancer-mode: shared`, its backend Service and a TLS Secret covering its host. Umapyoi's default Ingress mode is dedicated. A dedicated Ingress or a Gateway API listener has a different frontend. Verify that Cilium generates an Envoy configuration referencing the shared Service. The Service has a synthetic EndpointSlice. frpc connects to its ClusterIP, and Cilium reports the FRP tunnel hostname as the shared Ingress address.
-3. Choose the application's issuer with its owner. For cert-manager HTTP-01, use `http01.ingress.ingressClassName: cilium` and add `ingress.cilium.io/loadbalancer-mode: shared` to the solver's `ingressTemplate.metadata.annotations`. Validate the challenge path and any redirect on both families using a staging issuer before production issuance. DNS-01 needs a working authoritative DNS solver and a successful TXT challenge. Keep application certificate issuance, storage and renewals in the cluster. [Cilium Ingress modes](https://docs.cilium.io/en/stable/network/servicemesh/ingress/) · [cert-manager HTTP-01 configuration](https://cert-manager.io/docs/configuration/acme/http01/)
+2. Label the application's namespace for public routes and attach its HTTPRoute to `gateway-system/public` on the `https` listener. ExternalDNS publishes the hostname, and cert-manager renews the wildcard certificate.
+3. Check that `umapyoi-wildcard` is Ready in `gateway-system`. cert-manager uses Azure DNS-01 for this certificate. Kubernetes OIDC discovery uses its own certificate with an HTTP-01 solver on the public Gateway’s `oidc-http` listener.
 4. Review `settings.env` and the credential revision in the [Umapyoi manifests](../../../../kubernetes/argocd/umapyoi/frp-client/). The gateway setting must match the server certificate SAN. Umapyoi’s root Argo CD Application watches the [Manifests directory](../../../../kubernetes/argocd/umapyoi/Manifests/). It picks up [frp-client.yaml](../../../../kubernetes/argocd/umapyoi/Manifests/frp-client.yaml), which syncs the client manifests from `main` independently of the Azure workflow. Kustomize hashes both configuration ConfigMaps, and the Deployment's Recreate strategy avoids overlapping remote registrations. A container exit is restarted by Kubernetes. A network interruption is retried inside frpc.
-5. Verify at least two real application routes with forced DNS resolution before moving existing traffic. This check needs a valid application certificate. For first-time HTTP-01 issuance, authorize a canary hostname, publish both records for it and complete staging issuance before moving an existing hostname. Publish application A and AAAA records under their existing DNS ownership, then repeat the checks through normal DNS. See [acceptance and recovery commands](OPERATIONS.md).
+5. Verify the public route through the tunnel using its published hostname and a TLS-validating client. Verify an internal route from an allowed LAN network and confirm the public tunnel rejects that hostname. See the [acceptance and recovery commands](OPERATIONS.md).
 
-### Shared Cilium route example
-
-In the application's namespace, repeat this pattern for each approved host and replace the example Service, port and TLS Secret with the application's resources. The TLS Secret contains the application certificate. The tunnel certificate is independent.
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: public-web
-  annotations:
-    ingress.cilium.io/loadbalancer-mode: shared
-spec:
-  ingressClassName: cilium
-  tls:
-    - hosts: [app.example.org]
-      secretName: public-web-tls
-  rules:
-    - host: app.example.org
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: web
-                port:
-                  number: 80
-```
+See the [shared HTTPRoute example](../../../../kubernetes/argocd/umapyoi/shared-gateways/README.md) for public and LAN applications.
