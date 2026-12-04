@@ -1,0 +1,88 @@
+apiVersion: cilium.io/v2alpha1
+kind: CiliumGatewayClassConfig
+metadata:
+  name: lan
+  namespace: gateway-system
+spec:
+  service:
+    type: LoadBalancer
+    loadBalancerClass: io.cilium/l2-announcer
+    allocateLoadBalancerNodePorts: false
+    externalTrafficPolicy: Cluster
+    loadBalancerSourceRanges:
+      - 172.25.0.0/16
+      - 172.29.0.0/16
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: cilium-lan
+spec:
+  controllerName: io.cilium/gateway-controller
+  parametersRef:
+    group: cilium.io
+    kind: CiliumGatewayClassConfig
+    name: lan
+    namespace: gateway-system
+---
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: umapyoi-lan
+spec:
+  blocks:
+    - cidr: 172.25.9.31/32
+  serviceSelector:
+    matchLabels:
+      umapyoi.acmuic.org/exposure: lan
+---
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: umapyoi-lan
+spec:
+  serviceSelector:
+    matchLabels:
+      umapyoi.acmuic.org/exposure: lan
+  interfaces:
+    - ^ens18$
+    - ^eno2np1[.]9$
+  loadBalancerIPs: true
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: internal
+  namespace: gateway-system
+  labels:
+    umapyoi.acmuic.org/exposure: lan
+spec:
+  gatewayClassName: cilium-lan
+  infrastructure:
+    labels:
+      umapyoi.acmuic.org/exposure: lan
+  addresses:
+    - type: IPAddress
+      value: 172.25.9.31
+  listeners:
+    - name: http
+      protocol: HTTP
+      hostname: "*.umapyoi.acmuic.org"
+      port: 80
+      allowedRoutes: &lanRoutes
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              umapyoi.acmuic.org/lan-routes: "true"
+        kinds:
+          - kind: HTTPRoute
+    - name: https
+      protocol: HTTPS
+      hostname: "*.umapyoi.acmuic.org"
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: umapyoi-wildcard-tls
+      allowedRoutes: *lanRoutes

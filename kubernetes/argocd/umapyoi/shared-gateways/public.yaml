@@ -30,3 +30,24 @@ spec:
           - name: k8s-oidc-tls
             namespace: workload-identity-system
       allowedRoutes: *oidcRoutes
+    - name: http
+      protocol: HTTP
+      hostname: "*.umapyoi.acmuic.org"
+      port: 80
+      allowedRoutes: &publicRoutes
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              umapyoi.acmuic.org/public-routes: "true"
+        kinds:
+          - kind: HTTPRoute
+    - name: https
+      protocol: HTTPS
+      hostname: "*.umapyoi.acmuic.org"
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: umapyoi-wildcard-tls
+      allowedRoutes: *publicRoutes

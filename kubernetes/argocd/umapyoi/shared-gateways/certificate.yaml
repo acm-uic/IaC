@@ -1,0 +1,32 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: umapyoi-gateway-acme
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: umapyoi-gateway-acme-account
+    solvers:
+      - selector:
+          dnsNames:
+            - "*.umapyoi.acmuic.org"
+        dns01:
+          azureDNS:
+            subscriptionID: 2f98793b-7e2f-4f03-ac5b-7b2ec934dcd7
+            resourceGroupName: acm-general
+            hostedZoneName: umapyoi.acmuic.org
+            environment: AzurePublicCloud
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: umapyoi-wildcard
+  namespace: gateway-system
+spec:
+  secretName: umapyoi-wildcard-tls
+  issuerRef:
+    name: umapyoi-gateway-acme
+    kind: ClusterIssuer
+  dnsNames:
+    - "*.umapyoi.acmuic.org"
