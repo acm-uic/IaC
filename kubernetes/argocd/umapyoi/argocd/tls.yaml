@@ -46,5 +46,8 @@ spec:
     - argocd.umapyoi.acmuic.org
   rules:
     - backendRefs:
-        - name: argocd-server
-          port: 443
+      - group: ''
+        kind: Service
+        name: argocd-server
+        port: 443
+        weight: 1

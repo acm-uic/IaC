@@ -1,5 +1,5 @@
 ---
-# Still forcing TLS termination passed the gateway
+# Still forcing TLS termination pass the gateway
 configs:
   params:
     server:
