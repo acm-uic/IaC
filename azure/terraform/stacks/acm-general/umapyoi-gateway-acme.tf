@@ -14,27 +14,27 @@ resource "azurerm_federated_identity_credential" "umapyoi_gateway_acme" {
   subject             = "system:serviceaccount:cert-manager:cert-manager"
 }
 
-# Keep the record set and its Azure role scope in place between ACME orders.
-# cert-manager adds a challenge value, then removes just that value after validation.
-resource "azurerm_dns_txt_record" "umapyoi_gateway_acme" {
-  name                = "_acme-challenge"
-  zone_name           = azurerm_dns_zone.umapyoi.name
-  resource_group_name = azurerm_resource_group.acm_general.name
-  ttl                 = 60
-  tags                = local.umapyoi_tags
+resource "azurerm_role_definition" "umapyoi_gateway_acme" {
+  name        = "Umapyoi ACME TXT Record Manager"
+  scope       = azurerm_resource_group.acm_general.id
+  description = "Manage Azure DNS TXT record sets for cert-manager DNS-01 challenges."
 
-  record {
-    value = "reserved-for-umapyoi-gateway-acme"
-  }
-
-  lifecycle {
-    ignore_changes = [record]
+  permissions {
+    actions = [
+      "Microsoft.Network/dnsZones/TXT/read",
+      "Microsoft.Network/dnsZones/TXT/write",
+      "Microsoft.Network/dnsZones/TXT/delete",
+    ]
   }
 }
 
 resource "azurerm_role_assignment" "umapyoi_gateway_acme" {
-  scope                = azurerm_dns_txt_record.umapyoi_gateway_acme.id
-  role_definition_name = "DNS Zone Contributor"
-  principal_id         = azurerm_user_assigned_identity.umapyoi_gateway_acme.principal_id
-  principal_type       = "ServicePrincipal"
+  scope              = azurerm_dns_zone.umapyoi.id
+  role_definition_id = azurerm_role_definition.umapyoi_gateway_acme.role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.umapyoi_gateway_acme.principal_id
+  principal_type     = "ServicePrincipal"
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }

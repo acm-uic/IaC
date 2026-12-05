@@ -32,4 +32,4 @@ spec:
 
 For LAN access, use `name: internal` and the LAN namespace label. The `https` listener serves port 443. Attach an HTTPRoute to `sectionName: http` to serve port 80 or to configure a redirect.
 
-The Azure `acm-general` stack reserves the `_acme-challenge` TXT record set and grants the cert-manager identity access to that record set. A standing TXT value preserves the Azure role scope between renewals. The wildcard TLS Secret stays in `gateway-system`. The public Gateway also has exact-host listeners for Kubernetes OIDC discovery, using its existing certificate in `workload-identity-system`.
+The Azure `acm-general` stack grants the cert-manager identity permission to read, write, and delete TXT record sets in `umapyoi.acmuic.org`. For each wildcard validation, cert-manager publishes the challenge at `_acme-challenge.umapyoi.acmuic.org` and deletes the record set after the last challenge value is removed. The wildcard TLS Secret stays in `gateway-system`. The public Gateway also has exact-host listeners for Kubernetes OIDC discovery, using its existing certificate in `workload-identity-system`.
