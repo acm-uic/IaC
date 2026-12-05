@@ -54,7 +54,7 @@ spec:
     - name: argocd-tls  # ArgoCD TLSRoute listener
       hostname: argocd.umapyoi.acmuic.org
       port: 443
-      protocol: TLSRoute
+      protocol: TLS
       tls:
         mode: Passthrough
       allowedRoutes:
