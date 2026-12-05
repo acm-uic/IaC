@@ -44,8 +44,17 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked dnf install -y realm
 # Invoke authselect in the container
 # the oddjob thing won't work over nfs due to CVEs
 # This sed business probably isn't gonna hold for long...
-# TODO: make newly created home directories only readable by owning user.
-RUN mkdir -p /var/lib/authselect && authselect select sssd with-mkhomedir with-gssapi with-files-domain -q -f --nobackup --debug --trace && sed --debug -i s/pam_oddjob_mkhomedir.so/pam_mkhomedir.so/g /etc/pam.d/{system,password}-auth
+# pam_mkhomedir umask=0077 -> new home dirs are 0700 and skel files are 0600.
+RUN mkdir -p /var/lib/authselect && \
+    authselect select sssd with-mkhomedir with-gssapi with-files-domain -q -f --nobackup --debug --trace && \
+    sed --debug -i 's/pam_oddjob_mkhomedir\.so.*/pam_mkhomedir.so umask=0077/' /etc/pam.d/{system,password}-auth
+
+# Default login umask of 077 so files users create aren't world/group readable.
+# pam_umask reads UMASK from login.defs.
+RUN sed -i -e 's/^UMASK.*/UMASK\t\t077/' -e 's/^HOME_MODE.*/HOME_MODE\t0700/' /etc/login.defs && \
+    for f in /etc/pam.d/{system,password}-auth; do \
+      grep -q pam_umask.so "$f" || echo 'session     optional                   pam_umask.so' >> "$f"; \
+    done
 
 
 # Bootc/OSTree settings
