@@ -51,3 +51,18 @@ spec:
         certificateRefs:
           - name: umapyoi-wildcard-tls
       allowedRoutes: *publicRoutes
+    - name: argocd-tls  # ArgoCD TLSRoute listener
+      hostname: argocd.umapyoi.acmuic.org
+      port: 443
+      protocol: TLS
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: argocd
+      kinds:
+        - kind: TLSRoute
+
