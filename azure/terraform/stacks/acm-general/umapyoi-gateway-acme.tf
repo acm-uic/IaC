@@ -33,8 +33,4 @@ resource "azurerm_role_assignment" "umapyoi_gateway_acme" {
   role_definition_id = azurerm_role_definition.umapyoi_gateway_acme.role_definition_resource_id
   principal_id       = azurerm_user_assigned_identity.umapyoi_gateway_acme.principal_id
   principal_type     = "ServicePrincipal"
-
-  lifecycle {
-    create_before_destroy = true
-  }
 }
