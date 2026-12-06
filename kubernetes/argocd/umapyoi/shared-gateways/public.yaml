@@ -34,7 +34,7 @@ spec:
       protocol: HTTP
       hostname: "*.umapyoi.acmuic.org"
       port: 80
-      allowedRoutes: &publicRoutes
+      allowedRoutes:
         namespaces:
           from: Selector
           selector:
@@ -42,16 +42,7 @@ spec:
               umapyoi.acmuic.org/public-routes: "true"
         kinds:
           - kind: HTTPRoute
-    - name: https
-      protocol: HTTPS
-      hostname: "*.umapyoi.acmuic.org"
-      port: 443
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: umapyoi-wildcard-tls
-      allowedRoutes: *publicRoutes
-    - name: argocd-tls  # ArgoCD TLSRoute listener
+    - name: argocd-tls
       hostname: argocd.umapyoi.acmuic.org
       port: 443
       protocol: TLS
@@ -63,6 +54,5 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: argocd
-      kinds:
-        - kind: TLSRoute
-
+        kinds:
+          - kind: TLSRoute

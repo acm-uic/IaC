@@ -1,13 +1,12 @@
 apiVersion: cert-manager.io/v1
-kind: Issuer
+kind: ClusterIssuer
 metadata:
-  name: letsencrypt
-  namespace: argocd
+  name: umapyoi-argocd-acme
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretRef:
-      name: letsencrypt-account
+      name: umapyoi-argocd-acme-account
     solvers:
       - selector:
           dnsNames:
@@ -29,8 +28,8 @@ spec:
   dnsNames:
     - argocd.umapyoi.acmuic.org
   issuerRef:
-    name: letsencrypt
-    kind: Issuer
+    name: umapyoi-argocd-acme
+    kind: ClusterIssuer
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: TLSRoute
