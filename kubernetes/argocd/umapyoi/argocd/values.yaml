@@ -1,10 +1,7 @@
 ---
-# Still forcing TLS termination pass the gateway
-configs:
-  params:
-    server:
-      insecure: false
-
-# Setting the domain for ArgoCD
 global:
   domain: argocd.umapyoi.acmuic.org
+
+configs:
+  params:
+    server.insecure: "false"
