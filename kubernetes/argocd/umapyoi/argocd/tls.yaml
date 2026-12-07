@@ -25,6 +25,9 @@ metadata:
   namespace: argocd
 spec:
   secretName: argocd-server-tls
+  secretTemplate:
+    labels:
+      app.kubernetes.io/part-of: argocd
   dnsNames:
     - argocd.umapyoi.acmuic.org
   issuerRef:
