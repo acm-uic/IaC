@@ -1,9 +1,11 @@
 # Umapyoi shared Gateways
 
+See the [LAN DNS rollout](../bind-lan/README.md) for the Gateway Service cutover, BIND deployment, and AD delegation.
+
 | Gateway in `gateway-system` | Address | HTTPS routing |
 | --- | --- | --- |
-| `public` | `tunnel.umapyoi.acmuic.org` via FRP | Register an exact hostname on port 443 and attach a route to that listener. ExternalDNS publishes the route hostname and maintains its ownership TXT record. |
-| `internal` | `172.25.9.31` via Cilium L2 announcements | Label the application namespace `umapyoi.acmuic.org/lan-routes=true` and attach an HTTPRoute to `https`. Point its hostname at the VIP in the LAN resolver. |
+| `public` | `tunnel.umapyoi.acmuic.org` via FRP or `172.25.9.32` from the LAN | Register an exact hostname on port 443 and attach a route to that listener. Both addresses reach the same listeners and backends. |
+| `internal` | `172.25.9.31` via Cilium L2 announcements | Label the application namespace `umapyoi.acmuic.org/lan-routes=true` and attach an HTTPRoute to `https`. LAN ExternalDNS publishes its hostname in BIND. |
 
 ## Public HTTPS
 
