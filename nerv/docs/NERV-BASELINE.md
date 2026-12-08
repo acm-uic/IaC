@@ -30,7 +30,7 @@ Every claim below is tagged:
 
 So the cluster is idle 97.6% of the time and used by three people. The instinct in the Discord thread is to treat GPU contention as the problem and tighten enforcement. The data says the opposite: **the problem is that the cluster is unusable enough that nobody uses it.** Fairness policy is not the lever. Container runtime, Python, and documentation are.
 
-One user, `garlicbutter`, is currently the only person working on it, and he is doing it wrong for a reason: he has no other option. See 4.2.
+One AD account is currently the only one using it, and the usage pattern is wrong for a reason: there is no other option. See 4.2.
 
 ---
 
@@ -83,7 +83,7 @@ Per-role behavior comes from `ConditionHost=` drop-ins. `[R]` Confirmed pattern 
 
 `[V]` `nvidia-container-toolkit` is in the image but GPU containers cannot work. On shinji, `/etc/cdi` exists and is **empty**, while `/var/run/cdi/nvidia.yaml` holds a 12,036-byte file dated **Sep 30 20:57**. `nvidia-cdi-refresh.service` and `.path` are failed on misato, inactive on shinji. The driver is now 610.57.04, so even the stale Sep 30 CDI file is wrong.
 
-`[R]` Cause: `nvidia-toolkit-firstboot.service` declares `StandardOutput=/etc/cdi/nvidia.yaml` but nothing creates `/etc/cdi`, and systemd will not create a directory for a `StandardOutput` redirect. The unit cannot start cleanly. `/etc` is transient, so even a manual `nvidia-ctk cdi generate` into `/etc/cdi` disappears at reboot.
+`[V]` Cause, reproduced with `systemd-analyze verify` in an amd64 `centos-bootc:stream9` container: `StandardOutput=/etc/cdi/nvidia.yaml` is not a valid output specifier at all, because a file target needs the `file:` prefix, so systemd ignores the line and says so at parse time. Nothing creates `/etc/cdi` either, and `nvidia-ctk` will not create parent directories. So the missing directory is the second problem, not the only one. `/etc` is transient, so even a manual `nvidia-ctk cdi generate` into `/etc/cdi` disappears at reboot. The fix is three parts: drop the redirect and log to the journal, create `/etc/cdi` from a `tmpfiles.d` drop-in, and enable the unit, which is absent from the Containerfile's `systemctl enable` list. #267 does exactly that, wiring enablement with a checked-in `basic.target.wants` symlink.
 
 Net effect for a member: there is no supported way to get a Python or CUDA environment. So they either fight system Python 3.9 or `pip install` into NFS `$HOME`. That second option is the cause of 4.3.
 
@@ -95,7 +95,7 @@ Net effect for a member: there is no supported way to get a Python or CUDA envir
 
 `[V]` On shinji: `/etc/krb5.keytab` is a symlink to `/var/secrets/krb5.keytab`, and the target exists (mtime Nov 9). `/etc/sssd/sssd.conf` is restored at boot from the image by design: `[R]` `nerv/etc/tmpfiles.d/20-realm.conf` does `C+ /etc/sssd/sssd.conf 0600 root root - /usr/nerv/sssd/sssd.conf`.
 
-`[H]` **The keytab symlink is not restored on boot.** `[R]` `nerv-realm-join.service` has `ExecCondition=/usr/bin/test ! -e /var/secrets/krb5.keytab` and `ExecStopPost=/usr/bin/ln -sf /var/secrets/krb5.keytab /etc/krb5.keytab`. When the keytab already exists, `ExecCondition` fails, systemd **skips the unit**, and `ExecStopPost` never runs. So the symlink is never recreated, and because `/etc` is transient it is gone after the next reboot. Nodes that joined while `/etc` was still persistent, or that have not rebooted since, keep working. shinji works, asuka and rei do not, which is exactly the per-host divergence observed.
+`[H]` **The keytab symlink is not restored on boot.** `[R]` `nerv-realm-join.service` has `ExecCondition=/usr/bin/test ! -e /var/secrets/krb5.keytab` and `ExecStopPost=/usr/bin/ln -sf /var/secrets/krb5.keytab /etc/krb5.keytab`. `[V]` A failed `ExecCondition` skips the unit but still runs `ExecStopPost` (measured on systemd 252: journal shows `Skipped due to 'exec-condition'` and the post command executed), so `ln -sf` **should** recreate the symlink on every boot. That disproves the skip theory: the symlink is missing for some other reason, and the unit journal is what settles it. Use `tmpfiles.d` `L+` if the intent is that the link always exists, and because `/etc` is transient it is gone after the next reboot. Nodes that joined while `/etc` was still persistent, or that have not rebooted since, keep working. shinji works, asuka and rei do not, which is exactly the per-host divergence observed.
 
 **Test that settles it (read-only, on rei):**
 
@@ -126,7 +126,7 @@ This is the cluster admin's open question. Two separate findings, and the first 
 | `vm.dirty_expire_centisecs` | 3000 |
 | `vm.dirty_writeback_centisecs` | 500 |
 
-`dirty_background_ratio=0` means background writeback is never triggered by ratio, so dirty pages accumulate until the foreground `dirty_ratio` wall at 20% of 60GB, about 12GB. Then every writing thread blocks hard. That is a textbook write-backlog stall, and it is most painful for exactly the workload people run here: thousands of small synced writes from `pip`, `git`, and SQLite in `$HOME`.
+`[H]` `dirty_background_ratio=0` disables the ratio-based background trigger, which is consistent with a large dirty backlog but does not establish one: a nonzero `vm.dirty_background_bytes` would take over, and `dirty_writeback_centisecs=500` with `dirty_expire_centisecs=3000` still flushes pages older than 30 s. Confirm with `vm.dirty_background_bytes`, `vm.dirty_bytes`, `nr_dirty`/`nr_writeback` in `/proc/vmstat`, and an observed stall before prescribing limits. The ~12 GB figure is arithmetic, 20% of 60 GB `[E]`, not a measurement. A backlog stall is still the best explanation for the symptom, and it is most painful for exactly the workload people run here: thousands of small synced writes from `pip`, `git`, and SQLite in `$HOME`.
 
 **Fix, in order of payoff:** (a) confirm the switch port and cable are 2.5G, then set MTU 9000 on the storage VLAN if the switch supports it; (b) set `vm.dirty_background_bytes=268435456` (256M) and `vm.dirty_bytes=2147483648` (2G) instead of ratios, so writeback starts early and never stalls; (c) ship a `$TMPDIR=/var/tmp/$USER/$SLURM_JOB_ID` convention plus a profile drop-in pointing `XDG_CACHE_HOME`, `PIP_CACHE_DIR`, `UV_CACHE_DIR` and `HF_HOME` at local NVMe, because there is 846 GB of idle local NVMe on every node and nobody uses it.
 
@@ -144,13 +144,13 @@ PartitionName=main Nodes=ALL Default=YES MaxTime=INFINITE State=UP
 
 `Nodes=ALL` includes the controller. There is also no `slurmd.service.d/` drop-in in the tree at all, so `slurmd` runs on misato with no hostname condition.
 
-Consequence: a plain `sbatch` or `srun` with no `--gres` can land on the login node and, at 32 CPUs and 62GB, take it over for everyone. Chase's "no compute on Misato" is currently a convention, not enforcement.
+Consequence: a plain `sbatch` or `srun` with no `--gres` can land on the login node and, at 32 CPUs and 62GB, take it over for everyone. The cluster admin's "no compute on Misato" is currently a convention, not enforcement.
 
-**Fix:** `PartitionName=main Nodes=asuka,rei,shinji` (or explicit node list), plus a `slurmd.service.d/override.conf` with `ConditionHost=!misato*`. Two lines, zero risk, and it is the change both Chase and the cluster admin will immediately agree with.
+**Fix:** `PartitionName=main Nodes=asuka,rei,shinji` (or explicit node list), plus a `slurmd.service.d/override.conf` with `ConditionHost=!misato*`. Two lines, zero risk, and it is the change the cluster admin will immediately agree with.
 
 ### 4.5 The current job pattern, and why it is not the user's fault
 
-`[V]` `sacct` since 2026-12-01 shows jobs 199 through 205, all from `garlicbutter`, all named `bash`, all requesting `cpu=32, mem=61980M, gres/gpu=1`, all on asuka. Every one ended FAILED, TIMEOUT (16:00:25 against a 16h limit), or CANCELLED by the user themselves.
+`[V]` `sacct` since 2026-12-01 shows jobs 199 through 205, all from one account, all named `bash`, all requesting `cpu=32, mem=61980M, gres/gpu=1`, all on asuka. Every one ended FAILED, TIMEOUT (16:00:25 against a 16h limit), or CANCELLED by the user themselves.
 
 This is one person doing interactive development on a cluster that has no environment story. The correct framing for the thread is "this config offers no better option," not "someone is squatting." Which is why 4.1 comes first.
 
@@ -228,7 +228,8 @@ Ran a read-only pass over nerv/ in the IaC repo against the live cluster. Four t
 
 2. nvidia-cdi-refresh.service and .path failed, /etc/cdi is empty, /var/run/cdi/nvidia.yaml
    is a stale file from Sep 30 and the driver is 610 now. nvidia-toolkit-firstboot.service
-   writes StandardOutput=/etc/cdi/nvidia.yaml but nothing creates /etc/cdi, so it can't start.
+   sets StandardOutput to a bare path, which systemd rejects at parse time, and nothing creates
+   /etc/cdi, so it can't start. The fix drops the redirect and creates the directory.
 
 3. /etc/subuid and /etc/subgid are empty, so rootless podman degrades to single-uid mapping
    for every AD user, not just mine.

@@ -159,7 +159,7 @@ Deliberately excluded:
 
 Once `apptainer` exists, the deployment unit is a `.sif` per backend, staged on **node-local NVMe** (`/var`, 915 GB per node, 846 GB free on misato). Not on `/shared`: `[V]` that is NFS over a link currently negotiating 1 GbE, and reading a 9 GB image across it is a multi-minute stall before the first token.
 
-`[R]` `/etc` and `/` are transient (composefs, `centos-bootc:stream9`), so no image, config, or systemd unit may live there. `/var` is the only persistent node-local space. Model weights and the model cache belong in `/var/lib/llm`.
+`[R]` `/etc` and `/` are transient (composefs, `centos-bootc:stream9`): edits made at runtime are lost at reboot, while files shipped in the image are restored. Config and units therefore belong in the repository under `nerv/etc/`, which the Containerfile copies in, not created by hand on a node. `/var` is the only persistent node-local space for mutable state, and model weights and the cache belong in `/var/lib/llm`.
 
 ### 4.2 Backend
 
@@ -189,7 +189,7 @@ The always-on node exists so the public endpoint never returns 503. The other tw
 ### 4.4 Per-role launch shape
 
 ```
-apptainer exec --nv /var/lib/llm/vllm.sif \
+apptainer exec --nv --bind /var/lib/llm /var/lib/llm/vllm.sif \
   vllm serve /var/lib/llm/Qwen3-14B-AWQ \
     --served-model-name role.daily-driver \
     --max-model-len 32768 \
@@ -197,6 +197,8 @@ apptainer exec --nv /var/lib/llm/vllm.sif \
     --kv-cache-dtype fp8 \
     --port 8000
 ```
+
+`/var/lib/llm` is not one of Apptainer's default bind paths, so it has to be named explicitly; without `--bind` the command only works when the caller's working directory already exposes the path.
 
 Notes that matter operationally:
 

@@ -17,6 +17,7 @@ Enforced here:
 Usage: python3 validate_profile.py [profile.json ...]
 Exit 0 when every profile passes, 1 otherwise.
 """
+import datetime
 import json
 import re
 import sys
@@ -47,6 +48,12 @@ def type_ok(value, declared):
         if name in ("number",) and isinstance(value, bool):
             continue
         if name == "integer" and isinstance(value, bool):
+            continue
+        if name == "integer":
+            # JSON Schema counts numeric values with no fractional part (1.0, 1e0)
+            # as integers; json.loads turns them into floats.
+            if isinstance(value, int) or (isinstance(value, float) and value.is_integer()):
+                return True
             continue
         if isinstance(value, py):
             return True
@@ -91,6 +98,17 @@ def check_node(value, spec, path, errors):
             check_node(item, spec["items"], f"{path}[{i}]", errors)
 
 
+def is_iso_date(value):
+    """True for a complete, calendar-valid YYYY-MM-DD string."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def cross_field_errors(profile):
     errs = []
     total = profile.get("params_total_b")
@@ -113,7 +131,7 @@ def cross_field_errors(profile):
     tps = tps if isinstance(tps, dict) else {}
     if tps.get("kind") == "measured":
         when = tps.get("measured_at")
-        if not isinstance(when, str) or not re.match(r"^\d{4}-\d{2}-\d{2}", when):
+        if not is_iso_date(when):
             errs.append("tokens_per_sec.kind measured requires measured_at as YYYY-MM-DD")
     return errs
 
@@ -122,7 +140,8 @@ def validate(path, schema):
     profile = json.loads(Path(path).read_text())
     errors = []
     check_node(profile, schema, "$", errors)
-    errors.extend(cross_field_errors(profile))
+    if isinstance(profile, dict):
+        errors.extend(cross_field_errors(profile))
     return errors
 
 
