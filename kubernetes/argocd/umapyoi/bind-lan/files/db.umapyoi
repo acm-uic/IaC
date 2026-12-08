@@ -1,0 +1,10 @@
+$ORIGIN umapyoi.acmuic.org.
+$TTL 300
+@ IN SOA ns1 hostmaster ( 1 300 60 604800 60 )
+  IN NS ns1
+  IN NS ns2
+ns1 IN A {{ .Values.servers.ns1 }}
+ns2 IN A {{ .Values.servers.ns2 }}
+; Azure's static FRP addresses. See the runbook when replacing either address.
+tunnel IN A 20.88.60.8
+tunnel IN AAAA 2a01:111:f100:1003::4134:3783
