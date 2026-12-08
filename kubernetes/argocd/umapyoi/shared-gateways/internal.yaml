@@ -36,6 +36,8 @@ metadata:
 spec:
   blocks:
     - cidr: 172.25.9.31/32
+    - start: 172.25.9.32
+      stop: 172.25.9.60
   serviceSelector:
     matchLabels:
       umapyoi.acmuic.org/exposure: lan
