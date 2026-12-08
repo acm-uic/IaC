@@ -58,6 +58,6 @@ The shared HTTP listener on port 80 accepts HTTPRoutes from namespaces labeled `
 
 ## LAN access and certificates
 
-The internal Gateway accepts traffic from `172.25.0.0/16` and `172.29.0.0/16`. Its Cilium IP pool reserves a single address beyond DHCP, and the Service has no NodePorts. Public ExternalDNS ignores this Gateway. Its wildcard HTTPS listener serves single-label names using `umapyoi-wildcard-tls`. To use the example HTTPRoute on the LAN, change its parent to `internal` and its section name to `https`.
+The internal Gateway accepts traffic from `172.25.0.0/16` and `172.29.0.0/16`. The Cilium LAN pool spans `172.25.9.31` through `172.25.9.60`. The Gateway requests `172.25.9.31`, and its Service has no NodePorts. Public ExternalDNS ignores this Gateway. Its wildcard HTTPS listener serves single-label names using `umapyoi-wildcard-tls`. To use the example HTTPRoute on the LAN, change its parent to `internal` and its section name to `https`.
 
 The Azure `acm-general` stack grants the cert-manager identity permission to read, write, and delete TXT record sets in `umapyoi.acmuic.org`. During DNS-01 validation, cert-manager creates the TXT record set and removes it after the last challenge value is gone. The wildcard certificate uses `_acme-challenge.umapyoi.acmuic.org`. Its TLS Secret stays in `gateway-system`. Argo CD uses `_acme-challenge.argocd.umapyoi.acmuic.org` and stores its TLS Secret in `argocd`. Each DNS-01 ClusterIssuer is restricted to the namespace that owns its certificate.
