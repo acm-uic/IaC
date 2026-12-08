@@ -3,6 +3,8 @@ kind: Gateway
 metadata:
   name: public
   namespace: gateway-system
+  annotations:
+    external-dns.alpha.kubernetes.io/target: tunnel.umapyoi.acmuic.org
   labels:
     umapyoi.acmuic.org/exposure: public
 spec:

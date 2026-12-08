@@ -32,22 +32,18 @@ spec:
               command: ["/bin/sh", "-ec"]
               args:
                 - |
-                  publish() {
                   kubectl --cache-dir=/tmp/kubectl apply --server-side \
                     --field-manager=frp-ingress-address --subresource=status -f - <<EOF
                   apiVersion: v1
                   kind: Service
                   metadata:
-                    name: $2
-                    namespace: $1
+                    name: cilium-ingress
+                    namespace: kube-system
                   status:
                     loadBalancer:
                       ingress:
                         - hostname: "${FRP_GATEWAY:?FRP_GATEWAY is required}"
                   EOF
-                  }
-                  publish kube-system cilium-ingress
-                  publish gateway-system cilium-gateway-public
               env:
                 - name: FRP_GATEWAY
                   valueFrom:
