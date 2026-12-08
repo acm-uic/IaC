@@ -1,0 +1,35 @@
+provider:
+  name: rfc2136
+sources:
+  - gateway-httproute
+  - gateway-tlsroute
+domainFilters:
+  - umapyoi.acmuic.org
+excludeDomains:
+  - tunnel.umapyoi.acmuic.org
+  - ns1.umapyoi.acmuic.org
+  - ns2.umapyoi.acmuic.org
+# Azure uses the alpha prefix for its tunnel target. Read the Gateway's LAN IP.
+annotationPrefix: lan-dns.umapyoi.acmuic.org/
+policy: sync
+registry: txt
+txtOwnerId: umapyoi-lan
+txtPrefix: externaldns-
+env:
+  - name: EXTERNAL_DNS_RFC2136_TSIG_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: bind-update
+        key: value
+extraArgs:
+  gateway-namespace: gateway-system
+  gateway-label-filter: umapyoi.acmuic.org/exposure in (lan,public)
+  # Both LAN Gateway VIPs are IPv4. TXT ownership is handled by the registry.
+  managed-record-types: A
+  rfc2136-host: ns1.umapyoi-dns.svc.cluster.local
+  rfc2136-port: "53"
+  rfc2136-min-ttl: 1m
+  rfc2136-zone: umapyoi.acmuic.org
+  rfc2136-tsig-keyname: umapyoi-lan-update
+  rfc2136-tsig-secret-alg: hmac-sha256
+  rfc2136-axfr: true
