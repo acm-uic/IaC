@@ -8,7 +8,7 @@ metadata:
   labels:
     umapyoi.acmuic.org/exposure: public
 spec:
-  gatewayClassName: cilium-lan
+  gatewayClassName: cilium-public-lan
   infrastructure:
     labels:
       umapyoi.acmuic.org/exposure: lan
