@@ -38,6 +38,18 @@ RUN kver=$(cd /usr/lib/modules; echo *); /usr/sbin/dkms autoinstall --verbose --
 
 ### END Nvidia Crap
 
+### BEGIN Container runtime
+# apptainer 1.5.5 is in EPEL 9, which is already enabled above. apptainer-suid is
+# deliberately NOT installed: it puts a setuid-root helper on every node and this
+# cluster has SELinux disabled (selinux=0), so unprivileged user namespaces are
+# the cheaper route. If `apptainer exec` fails for an AD user with "operation not
+# permitted" on a node, the fallback is to add apptainer-suid, and that is an
+# admin decision, not something to bake in blind.
+# squashfuse lets a non-root user mount a SIF.
+RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked dnf install -y \
+    apptainer squashfuse
+### END Container runtime
+
 # Realm join stuff
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked dnf install -y realmd sssd adcli oddjob oddjob-mkhomedir samba-common-tools krb5-workstation authselect-compat authselect mosh neovim nvidia-container-toolkit
 
