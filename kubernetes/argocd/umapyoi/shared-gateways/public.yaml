@@ -6,7 +6,13 @@ metadata:
   labels:
     umapyoi.acmuic.org/exposure: public
 spec:
-  gatewayClassName: cilium-frp
+  gatewayClassName: cilium-lan
+  infrastructure:
+    labels:
+      umapyoi.acmuic.org/exposure: lan
+  addresses:
+    - type: IPAddress
+      value: 172.25.9.32
   listeners:
     - name: oidc-http
       hostname: k8s-oidc.umapyoi.acmuic.org
