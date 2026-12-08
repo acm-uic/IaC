@@ -1,16 +1,35 @@
 [Unit]
-# For more information see https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html
-# It looks like the podman/CDI integration wants a pre-generated list of hardware
-Description=Generate /etc/cdi/nvidia.yaml
-# Ensure that we're set up before containers may run
-Before=basic.target
+# https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html
+Description=Generate the NVIDIA CDI spec in /etc/cdi/nvidia.yaml
+Documentation=https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html
+# /etc is re-seeded from the image on every boot (composefs, transient /etc), so
+# the spec has to be regenerated on every boot. The unit keeps its historical
+# name; it is not a firstboot-only job.
+# ConditionHost= uses fnmatch, so misato* matches the FQDN as well as the short name.
 ConditionHost=!misato*
+# nvidia-persistenced in After= guarantees the driver has loaded and created the
+# device nodes before this condition is evaluated.
+ConditionPathExists=/dev/nvidiactl
+After=systemd-tmpfiles-setup.service nvidia-persistenced.service
+# slurmd does not need the spec to start, but a job that asks for --nv does.
+Before=slurmd.service multi-user.target
+# If this toolkit ships nvidia-cdi-refresh.service, keep exactly one generator:
+# two specs describing the same device confuse runtimes.
 
 [Service]
 Type=oneshot
-ExecStart=nvidia-ctk cdi generate
 RemainAfterExit=yes
-StandardOutput=/etc/cdi/nvidia.yaml
+# Belt and braces: tmpfiles.d/15-nvidia-cdi.conf creates the directory, and this
+# line still creates it if the tmpfiles drop-in is ever lost. nvidia-ctk does not
+# create parents, and a missing parent is how this unit failed the first time.
+ExecStartPre=/usr/bin/mkdir -p /etc/cdi
+# --output, not StandardOutput=. A bare path in StandardOutput= is not a valid
+# specifier (systemd wants file:/append:/truncate:), the file is opened before
+# any ExecStartPre could create the directory, and nvidia-ctk progress output
+# would be interleaved with the YAML payload.
+ExecStart=/usr/bin/nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=basic.target
