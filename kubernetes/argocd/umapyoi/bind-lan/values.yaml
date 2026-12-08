@@ -1,0 +1,9 @@
+image: docker.io/internetsystemsconsortium/bind9:9.20@sha256:978201d91548ec63c3b1c1befd5e6a3c9fa127f79f9058fd82d8e3493fe90ce1
+servers:
+  ns1: 172.25.9.33
+  ns2: 172.25.9.34
+querySourceRanges:
+  - 172.25.0.0/16
+  - 172.29.0.0/16
+  - 10.100.100.1/32
+storageClass: ceph-rbd

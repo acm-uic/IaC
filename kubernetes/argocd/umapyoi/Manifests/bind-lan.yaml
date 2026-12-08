@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bind-lan
+  namespace: argocd
+spec:
+  project: infra
+  source:
+    repoURL: git@github.com:acm-uic/IaC.git
+    targetRevision: main
+    path: kubernetes/argocd/umapyoi/bind-lan
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: umapyoi-dns
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
