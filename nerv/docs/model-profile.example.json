@@ -1,0 +1,42 @@
+{
+  "profile_id": "role.daily-driver",
+  "role": "chat",
+  "candidate_id": "Qwen/Qwen3-14B-AWQ",
+  "family": "qwen3-dense",
+  "params_total_b": 14.8,
+  "params_active_b": 14.8,
+  "quant": "awq4",
+  "weights_bytes": 8900000000,
+  "kv_bytes_per_token": 163840,
+  "max_context_tokens": 32768,
+  "resident_bytes_estimate": 14300000000,
+  "tokens_per_sec": {
+    "value": 34,
+    "kind": "estimated",
+    "basis": "memory-bandwidth ceiling: 280 GB/s divided by 8.3 GB of resident weights, no measurement on NERV hardware",
+    "measured_at": null,
+    "hardware": "RTX 4000 SFF Ada 20GB"
+  },
+  "license": "Apache-2.0",
+  "access": "open",
+  "deploy_backend": "vllm",
+  "placement": {
+    "node_role": "always-on-replica",
+    "gpus": 1,
+    "replicas": 1,
+    "preemptible": false
+  },
+  "frontier_dependents": [],
+  "local_viable": true,
+  "fallback_chain": ["Qwen/Qwen3-8B-AWQ", "Qwen/Qwen3-4B"],
+  "acceptance": {
+    "check": "POST /v1/chat/completions with max_tokens=16 returns 200 and non-empty content",
+    "expect": "200 and non-empty",
+    "timeout_s": 120
+  },
+  "evidence": {
+    "source": "huggingface config.json plus NERV-BASELINE.md section 2",
+    "captured_at": "2026-12-07",
+    "method": "config fetch and arithmetic"
+  }
+}
