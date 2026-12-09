@@ -155,7 +155,7 @@ Deliberately excluded:
 
 ### 4.1 The enabling change is still the container runtime
 
-`[R]` Nothing GPU-capable can run on this cluster today. `/etc/subuid` and `/etc/subgid` are empty, `/etc/cdi` is empty, `nvidia-cdi-refresh` is failed, and `apptainer`, `docker`, `enroot`, `uv`, `pip`, and `wget` are all absent while system Python is 3.9.25. So the stack below is **blocked on the container-runtime change** that adds `apptainer` to the Containerfile.
+`[R]` Nothing GPU-capable can run on this cluster today, and the reason is the missing runtime rather than device discovery. `apptainer`, `docker`, `enroot`, `uv`, `pip` and `wget` are all absent while system Python is 3.9.25, and `/etc/subuid` and `/etc/subgid` are empty, so even rootless `podman` degrades to a single-user mapping. Device discovery is not the blocker: on a GPU worker the packaged `nvidia-cdi-refresh` units are enabled and active and publish `/var/run/cdi/nvidia.yaml`. So the stack below is **blocked on the container-runtime change** that adds `apptainer` to the Containerfile.
 
 Once `apptainer` exists, the deployment unit is a `.sif` per backend, staged on **node-local NVMe** (`/var`, 915 GB per node, 846 GB free on misato). Not on `/shared`: `[V]` that is NFS over a link currently negotiating 1 GbE, and reading a 9 GB image across it is a multi-minute stall before the first token.
 

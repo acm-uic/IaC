@@ -81,13 +81,13 @@ Per-role behavior comes from `ConditionHost=` drop-ins. `[R]` Confirmed pattern 
 
 `[V]` Rootless podman is broken systemically: `/etc/subuid` and `/etc/subgid` are **both empty**, so podman reports `cannot find UID/GID for user v_<member>: no subuid ranges found` and falls back to single-uid mapping with a warning that it "might break some images."
 
-`[V]` `nvidia-container-toolkit` is in the image but GPU containers cannot work. On shinji, `/etc/cdi` exists and is **empty**, while `/var/run/cdi/nvidia.yaml` holds a 12,036-byte file dated **Sep 30 20:57**. `nvidia-cdi-refresh.service` and `.path` are failed on misato, inactive on shinji. The driver is now 610.57.04, so even the stale Sep 30 CDI file is wrong.
+`[V]` `nvidia-container-toolkit` is in the image but GPU containers cannot work. On shinji, `/etc/cdi` exists and is **empty**, while `/var/run/cdi/nvidia.yaml` holds a 12,036-byte file dated **Sep 30 20:57**. On the controller, which has no GPU driver, both vendor units are failed, and that is the correct outcome there. On one GPU worker (`rei`, checked 2026-12-08) `nvidia-cdi-refresh.path` is enabled and active and `/var/run/cdi/nvidia.yaml` is a 12,036-byte spec with one device-class entry. Its three `name:` entries are the whole-GPU alias, an index and a UUID, not three cards. Whether that spec is current is a separate question and is not settled here: the file is dated from the worker's boot. `asuka` and `shinji` were not re-checked.
 
-`[V]` Cause, reproduced with `systemd-analyze verify` in an amd64 `centos-bootc:stream9` container: `StandardOutput=/etc/cdi/nvidia.yaml` is not a valid output specifier at all, because a file target needs the `file:` prefix, so systemd ignores the line and says so at parse time. Nothing creates `/etc/cdi` either, and `nvidia-ctk` will not create parent directories. So the missing directory is the second problem, not the only one. `/etc` is transient, so even a manual `nvidia-ctk cdi generate` into `/etc/cdi` disappears at reboot. The fix is three parts: drop the redirect and log to the journal, create `/etc/cdi` from a `tmpfiles.d` drop-in, and enable the unit, which is absent from the Containerfile's `systemctl enable` list. #267 does exactly that, wiring enablement with a checked-in `basic.target.wants` symlink.
+`[V]` Cause, reproduced in an amd64 `centos-bootc:stream9` container using the unit taken from this repository by object id (`sha256 27f0281…f957f`, the same hash the nodes run). `StandardOutput=` accepts only a `file:`, `append:` or `truncate:` prefixed target, so a bare path is discarded: `systemd-analyze verify` exits 0 while printing `Failed to parse output specifier, ignoring`, the unit still loads, and a start returns success with nothing written. The precise behaviour matters, because "rejected" suggests a loud failure while what actually happens is a green unit that produces no file, which is why it went unnoticed. Two secondary claims in earlier drafts were wrong: `/etc/cdi` already exists in the deployed image (mode 755, owner root:root, epoch timestamp, no owning package), so a `tmpfiles.d` rule would have created a directory that was already there, and the `basic.target.wants` symlink is already on `main` (mode 120000), so enablement was never missing. #267 proposed repairing all three; it is closed as superseded, and #268 removes the unit instead, because the packaged `nvidia-cdi-refresh` units already publish the spec on the worker.
 
 Net effect for a member: there is no supported way to get a Python or CUDA environment. So they either fight system Python 3.9 or `pip install` into NFS `$HOME`. That second option is the cause of 4.3.
 
-**Fix:** add `apptainer` to the Containerfile. It is the standard HPC answer and it sidesteps three problems at once: a prebuilt `.sif` needs no `/etc/subuid` ranges, and `feat/nerv-apptainer-runtime` ships the **non-setuid** flavor, so no setuid-root helper is added; that route depends on kernel user namespaces instead, which is not verified on these nodes and is the one thing the canary has to settle (`apptainer-suid` is the fallback if an unprivileged `exec` is refused). A `.sif` is one file so reading it off NFS is a single sequential read instead of a metadata storm, and `--nv` gives GPU access with no CDI and no `nvidia-ctk`. It is in EPEL for el9. Independent five-line CDI fix should ship as its own PR for whoever wants GPU podman later.
+**Fix:** add `apptainer` to the Containerfile. It is the standard HPC answer and it sidesteps three problems at once: a prebuilt `.sif` needs no `/etc/subuid` ranges, and `feat/nerv-apptainer-runtime` ships the **non-setuid** flavor, so no setuid-root helper is added; that route depends on kernel user namespaces instead, which is not verified on these nodes and is the one thing the canary has to settle (`apptainer-suid` is the fallback if an unprivileged `exec` is refused). A `.sif` is one file so reading it off NFS is a single sequential read instead of a metadata storm, and `--nv` gives GPU access with no CDI and no `nvidia-ctk`. It is in EPEL for el9. The earlier suggestion to ship an independent CDI repair as its own PR is withdrawn: on the worker, NVIDIA's packaged refresh units already do that job, so `#268` removes our duplicate generator rather than fixing it.
 
 ### 4.2 `/etc` is transient and `sssd` identity dies on two of four nodes
 
@@ -226,10 +226,11 @@ Ran a read-only pass over nerv/ in the IaC repo against the live cluster. Four t
    skipped and the symlink never gets recreated, and /etc is transient. Two-line tmpfiles fix
    if you want a PR.
 
-2. nvidia-cdi-refresh.service and .path failed, /etc/cdi is empty, /var/run/cdi/nvidia.yaml
-   is a stale file from Sep 30 and the driver is 610 now. nvidia-toolkit-firstboot.service
-   sets StandardOutput to a bare path, which systemd rejects at parse time, and nothing creates
-   /etc/cdi, so it can't start. The fix drops the redirect and creates the directory.
+2. nvidia-toolkit-firstboot.service sets StandardOutput to a bare path, which systemd
+   discards at load time: the unit then loads, reports success and writes nothing, which is
+   why it looked healthy for a month. /etc/cdi already exists in the image, and the packaged
+   nvidia-cdi-refresh units are enabled by preset and publish /var/run/cdi/nvidia.yaml on a
+   GPU worker, so #268 deletes the duplicate rather than repairing it.
 
 3. /etc/subuid and /etc/subgid are empty, so rootless podman degrades to single-uid mapping
    for every AD user, not just mine.
