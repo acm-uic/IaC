@@ -45,9 +45,16 @@ RUN kver=$(cd /usr/lib/modules; echo *); /usr/sbin/dkms autoinstall --verbose --
 # the cheaper route. If `apptainer exec` fails for an AD user with "operation not
 # permitted" on a node, the fallback is to add apptainer-suid, and that is an
 # admin decision, not something to bake in blind.
-# squashfuse lets a non-root user mount a SIF.
+# squashfuse lets a non-root user mount a SIF. It is installed explicitly because
+# `rpm -qR apptainer` does not require it, so relying on the dependency graph
+# would leave `apptainer exec` unable to mount anything.
+# Versions are pinned to the NEVRAs verified on 2026-12-08 so that an EPEL
+# refresh cannot silently change the runtime underneath a PR whose whole claim
+# is this version. EPEL 9 prunes superseded builds, so a future rebuild may fail
+# to resolve them: bump the pins then, and check afterwards that
+# `rpm -q apptainer-suid` still reports nothing.
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked dnf install -y \
-    apptainer squashfuse
+    apptainer-1.5.5-1.el9 squashfuse-0.1.104-1.el9
 ### END Container runtime
 
 # Realm join stuff
