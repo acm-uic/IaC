@@ -1,9 +1,45 @@
 ---
-# Still forcing TLS termination pass the gateway
 configs:
   params:
+    # Still forcing TLS termination pass the gateway
     server.insecure: false
+  cm:
+    # Dex authenticates against ACM AD on the LAN. The browser only reaches Dex
+    # through argocd-server at /api/dex, so AD is never exposed publicly.
+    # Bind account lives in Secret argocd-dex-ad (keys bindDN, bindPW), created
+    # out of band and labeled app.kubernetes.io/part-of=argocd.
+    dex.config: |
+      connectors:
+        - type: ldap
+          id: acmuic-ad
+          name: ACM@UIC
+          config:
+            host: activedirectory.acmuic.org:636
+            # base64 PEM of the AD issuing CA; without it LDAPS verification fails
+            # rootCAData: <base64 PEM>
+            bindDN: $argocd-dex-ad:bindDN
+            bindPW: $argocd-dex-ad:bindPW
+            usernamePrompt: ACM username
+            userSearch:
+              baseDN: OU=ACMUsers,DC=acmuic,DC=org
+              filter: "(objectClass=person)"
+              username: sAMAccountName
+              idAttr: DN
+              emailAttr: userPrincipalName
+              nameAttr: displayName
+              preferredUsernameAttr: sAMAccountName
+            groupSearch:
+              baseDN: DC=acmuic,DC=org
+              filter: "(objectClass=group)"
+              userMatchers:
+                - userAttr: DN
+                  groupAttr: member
+              nameAttr: cn
+  # Same policy as the stacks cluster: deny by default, AD ACMLANAdmins are admins.
+  rbac:
+    policy.csv: |
+      p, role:none, *, *, */*, deny
+      g, ACMLANAdmins, role:admin
 
-# Setting the domain for ArgoCD
 global:
   domain: argocd.umapyoi.acmuic.org
