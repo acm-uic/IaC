@@ -29,7 +29,7 @@ configs:
               nameAttr: displayName
               preferredUsernameAttr: sAMAccountName
             groupSearch:
-              baseDN: DC=acmuic,DC=org
+              baseDN: OU=ACMGroups,DC=acmuic,DC=org
               filter: "(objectClass=group)"
               userMatchers:
                 - userAttr: DN
