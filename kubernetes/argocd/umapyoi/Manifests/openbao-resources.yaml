@@ -2,15 +2,26 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: openbao
+  namespace: argocd
 spec:
   destination:
     namespace: openbao
     server: https://kubernetes.default.svc
   sources:
     - repoURL: https://openbao.github.io/openbao-helm
-      targetRevision: 0.30.6
+      targetRevision: 0.30.8
       chart: openbao
-  project: default
+    - repoURL: git@github.com:acm-uic/IaC.git
+      targetRevision: HEAD
+      ref: values
+    - repoURL: git@github.com:acm-uic/IaC.git
+      targetRevision: HEAD
+      path: kubernetes/argocd/umapyoi/openbao
+      directory:
+        recurse: true
+        include: "*.{yaml,yml}"
+        exclude: "values.{yaml,yml}"
+  project: infra
   syncPolicy:
     automated:
       prune: true
