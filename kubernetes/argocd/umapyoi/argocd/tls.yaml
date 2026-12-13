@@ -1,0 +1,55 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: umapyoi-argocd-acme
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: umapyoi-argocd-acme-account
+    solvers:
+      - selector:
+          dnsNames:
+            - argocd.umapyoi.acmuic.org
+        dns01:
+          azureDNS:
+            subscriptionID: 2f98793b-7e2f-4f03-ac5b-7b2ec934dcd7
+            resourceGroupName: acm-general
+            hostedZoneName: umapyoi.acmuic.org
+            environment: AzurePublicCloud
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  secretName: argocd-server-tls
+  secretTemplate:
+    labels:
+      app.kubernetes.io/part-of: argocd
+  dnsNames:
+    - argocd.umapyoi.acmuic.org
+  issuerRef:
+    name: umapyoi-argocd-acme
+    kind: ClusterIssuer
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+      sectionName: argocd-tls
+  hostnames:
+    - argocd.umapyoi.acmuic.org
+  rules:
+    - backendRefs:
+      - group: ''
+        kind: Service
+        name: argocd-server
+        port: 443
+        weight: 1

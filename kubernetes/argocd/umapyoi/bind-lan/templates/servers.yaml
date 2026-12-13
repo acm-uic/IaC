@@ -1,0 +1,118 @@
+{{- range $name, $_ := .Values.servers }}
+{{- $primary := eq $name "ns1" }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  storageClassName: {{ $.Values.storageClass }}
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ ternary "0" "1" $primary | quote }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bind-lan
+      app.kubernetes.io/instance: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bind-lan
+        app.kubernetes.io/instance: {{ $name }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") $ | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: true
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: bind-lan
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: named
+          image: {{ $.Values.image }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              {{- if $primary }}
+              if [ ! -s /var/lib/bind/db.umapyoi ]; then
+                cp /etc/bind-config/db.umapyoi /var/lib/bind/db.seed
+                mv /var/lib/bind/db.seed /var/lib/bind/db.umapyoi
+              fi
+              {{- end }}
+              sed "s/@PEER@/${{ ternary "{NS2_SERVICE_HOST:?}" "{NS1_SERVICE_HOST:?}" $primary }}/g" /etc/bind-config/{{ $name }}.conf > /run/named/named.conf
+              exec named -g -n 2 -c /run/named/named.conf
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 25m, memory: 48Mi}
+            limits: {memory: 192Mi}
+          ports:
+            - {name: dns-udp, containerPort: 1053, protocol: UDP}
+            - {name: dns-tcp, containerPort: 1053, protocol: TCP}
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - dig @127.0.0.1 -p 1053 +short +norecurse +time=1 +tries=1 umapyoi.acmuic.org SOA | grep -q '^ns1\.umapyoi\.acmuic\.org\.'
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: {port: dns-tcp}
+            initialDelaySeconds: 20
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/bind}
+            - {name: run, mountPath: /run/named}
+            - {name: config, mountPath: /etc/bind-config, readOnly: true}
+            - {name: transfer, mountPath: /etc/bind-transfer, readOnly: true}
+            {{- if $primary }}
+            - {name: update, mountPath: /etc/bind-update, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: {{ $name }}-data}
+        - name: run
+          emptyDir: {}
+        - name: config
+          configMap: {name: bind-config}
+        - name: transfer
+          secret:
+            secretName: bind-transfer
+            defaultMode: 0440
+        {{- if $primary }}
+        - name: update
+          secret:
+            secretName: bind-update
+            defaultMode: 0440
+            items:
+              - {key: update.key, path: update.key}
+        {{- end }}
+{{- end }}

@@ -1,0 +1,36 @@
+# Limit each Azure DNS-01 ClusterIssuer to the namespace that holds its certificate.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: umapyoi-gateway-certificate
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificates", "certificaterequests"]
+      - apiGroups: ["acme.cert-manager.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["orders", "challenges"]
+  validations:
+    - expression: >-
+        object.spec.issuerRef.name != 'umapyoi-gateway-acme' ||
+        !has(object.spec.issuerRef.kind) || object.spec.issuerRef.kind != 'ClusterIssuer' ||
+        request.namespace == 'gateway-system'
+      message: The Umapyoi Gateway wildcard issuer is reserved for gateway-system.
+    - expression: >-
+        object.spec.issuerRef.name != 'umapyoi-argocd-acme' ||
+        !has(object.spec.issuerRef.kind) || object.spec.issuerRef.kind != 'ClusterIssuer' ||
+        request.namespace == 'argocd'
+      message: The Umapyoi Argo CD issuer is reserved for argocd.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: umapyoi-gateway-certificate
+spec:
+  policyName: umapyoi-gateway-certificate
+  validationActions: [Deny]

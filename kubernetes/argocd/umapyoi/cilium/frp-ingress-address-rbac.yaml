@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: frp-ingress-address
+  namespace: kube-system
+rules:
+  - apiGroups: [""]
+    resources: ["services/status"]
+    resourceNames: ["cilium-ingress"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: frp-ingress-address
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: frp-ingress-address
+subjects:
+  - kind: ServiceAccount
+    name: frp-ingress-address
+    namespace: frp-system

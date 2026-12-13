@@ -1,0 +1,34 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt
+  namespace: workload-identity-system
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: public
+                namespace: gateway-system
+                sectionName: oidc-http
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: k8s-oidc
+  namespace: workload-identity-system
+  annotations:
+    cert-manager.io/issue-temporary-certificate: "true"
+spec:
+  secretName: k8s-oidc-tls
+  dnsNames:
+    - k8s-oidc.umapyoi.acmuic.org
+  issuerRef:
+    name: letsencrypt
+    kind: Issuer

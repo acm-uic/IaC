@@ -1,0 +1,52 @@
+ipam:
+  mode: kubernetes
+kubeProxyReplacement: true
+k8sServiceHost: localhost
+k8sServicePort: 7445
+securityContext:
+  capabilities:
+    ciliumAgent:
+      - CHOWN
+      - KILL
+      - NET_ADMIN
+      - NET_RAW
+      - IPC_LOCK
+      - SYS_ADMIN
+      - SYS_RESOURCE
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    cleanCiliumState:
+      - NET_ADMIN
+      - SYS_ADMIN
+      - SYS_RESOURCE
+cgroup:
+  autoMount:
+    enabled: false
+  hostRoot: /sys/fs/cgroup
+# The agents and Envoy must use the same xDS protocol.
+envoy:
+  xdsMode: ads
+  rollOutPods: true
+
+# Public application Ingresses opt into the shared Service individually.
+ingressController:
+  enabled: true
+  service:
+    # The FRP publisher owns this external hostname. LB IPAM handles the LAN Gateway.
+    loadBalancerClass: umapyoi.acmuic.org/frp
+
+gatewayAPI:
+  enabled: true
+  enableAlpn: true
+  enableAppProtocol: true
+
+l2announcements:
+  enabled: true
+
+externalIPs:
+  enabled: true
+
+loadBalancer:
+  acceleration: "best-effort" # XDP acceleration, might need message_queue > 1

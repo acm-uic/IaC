@@ -1,0 +1,24 @@
+{{- range $name, $ip := .Values.servers }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    umapyoi.acmuic.org/exposure: lan
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    lbipam.cilium.io/ips: {{ $ip | quote }}
+spec:
+  type: LoadBalancer
+  loadBalancerClass: io.cilium/l2-announcer
+  allocateLoadBalancerNodePorts: false
+  externalTrafficPolicy: Cluster
+  loadBalancerSourceRanges: {{- $.Values.querySourceRanges | toYaml | nindent 4 }}
+  selector:
+    app.kubernetes.io/name: bind-lan
+    app.kubernetes.io/instance: {{ $name }}
+  ports:
+    - {name: dns-udp, port: 53, targetPort: dns-udp, protocol: UDP}
+    - {name: dns-tcp, port: 53, targetPort: dns-tcp, protocol: TCP}
+{{- end }}

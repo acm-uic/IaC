@@ -1,0 +1,5 @@
+apiVersion: v2
+name: bind-lan
+description: Authoritative DNS for the internal Umapyoi zone
+version: 0.1.0
+appVersion: "9.20.31"

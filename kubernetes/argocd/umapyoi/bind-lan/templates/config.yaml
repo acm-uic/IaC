@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bind-config
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  options.conf: |
+    {{- .Files.Get "files/options.conf" | nindent 4 }}
+  ns1.conf: |
+    {{- .Files.Get "files/ns1.conf" | nindent 4 }}
+  ns2.conf: |
+    {{- .Files.Get "files/ns2.conf" | nindent 4 }}
+  db.umapyoi: |
+    {{- tpl (.Files.Get "files/db.umapyoi") . | nindent 4 }}
