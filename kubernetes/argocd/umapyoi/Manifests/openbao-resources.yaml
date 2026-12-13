@@ -11,6 +11,9 @@ spec:
     - repoURL: https://openbao.github.io/openbao-helm
       targetRevision: 0.30.8
       chart: openbao
+      helm:
+        valueFiles:
+          - $values/kubernetes/argocd/umapyoi/openbao/values.yaml
     - repoURL: git@github.com:acm-uic/IaC.git
       targetRevision: HEAD
       ref: values
