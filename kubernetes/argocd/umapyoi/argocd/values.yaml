@@ -1,9 +1,51 @@
 ---
-# Still forcing TLS termination pass the gateway
-configs:
-  params:
-    server.insecure: false
-
-# Setting the domain for ArgoCD
 global:
   domain: argocd.umapyoi.acmuic.org
+
+# Dex server 
+dex:
+  enabled: true
+  volumes:  # Mounting AD binding public certificate
+    - name: ad-cert
+      configMap:
+        name: argocd-dex-ad-cert
+  volumeMounts:
+    - name: ad-cert
+      mountPath: /etc/dex/ad-cert
+      readOnly: true
+
+# ArgoCD general configs
+configs:
+  params:
+    server.insecure: false  # TLS termination pass the gateway
+  cm:
+    dex.config: |
+      connectors:
+        - type: ldap
+          id: acmuic-ad
+          name: ACM@UIC
+          config:
+            host: activedirectory.acmuic.org:636
+            rootCA: /etc/dex/ad-cert/ad.crt
+            bindDN: $argocd-dex-ad:bindDN
+            bindPW: $argocd-dex-ad:bindPW
+            usernamePrompt: ACM username
+            userSearch:
+              baseDN: OU=ACMUsers,DC=acmuic,DC=org
+              filter: "(objectClass=person)"
+              username: sAMAccountName
+              idAttr: DN
+              emailAttr: userPrincipalName
+              nameAttr: displayName
+              preferredUsernameAttr: sAMAccountName
+            groupSearch:
+              baseDN: OU=ACMGroups,DC=acmuic,DC=org
+              filter: "(objectClass=group)"
+              userMatchers:
+                - userAttr: DN
+                  groupAttr: member
+              nameAttr: cn
+  rbac:
+    policy.csv: |
+      p, role:none, *, *, */*, deny
+      g, ACMLANAdmins, role:admin
