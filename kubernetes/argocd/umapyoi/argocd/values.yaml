@@ -25,7 +25,7 @@ configs:
           id: acmuic-ad
           name: ACM@UIC
           config:
-            host: activedirectory.acmuic.org:636
+            host: addc1.acmuic.org:636
             rootCA: /etc/dex/ad-cert/ad.crt
             bindDN: $argocd-dex-ad:bindDN
             bindPW: $argocd-dex-ad:bindPW
