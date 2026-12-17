@@ -1,0 +1,24 @@
+---
+# Proxies
+proxy:
+  service: 
+    type: ClusterIP
+
+# General hub config 
+hub:
+  config:
+    JupyterHub:
+      authenticator_class: generic-oauth
+    # TODO: Finish setting up OAuth config
+
+# Stop idle servers to free GPU share
+cull:
+  enabled: true
+  timeout: 3600
+  every: 600
+
+# Network policies
+networkPolicy:
+  egressAllowRules:
+    nonPrivateIPs: true
+    privateIPs: false   # Default values: No LAN access for notebooks
