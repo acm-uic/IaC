@@ -14,6 +14,12 @@ hub:
   extraVolumeMounts:
     - name: hub-config-d
       mountPath: /usr/local/etc/jupyterhub/jupyterhub_config.d
+  extraEnv:
+    OAUTH_CLIENT_SECRET:  # TODO: create this secret for Dex integration
+      valueFrom:
+        secretKeyRef:
+          name: jupyterhub-oidc
+          key: clientSecret
   config:
     JupyterHub:
       authenticator_class: generic-oauth
@@ -37,7 +43,6 @@ hub:
         - ACMLANAdmins
       admin_groups:
         - ACMLANAdmins
-    # TODO: Finish setting up OAuth config
 
 # Default user configurations
 singleuser:

@@ -20,10 +20,6 @@ spec:
     - repoURL: git@github.com:acm-uic/IaC.git
       targetRevision: HEAD
       path: kubernetes/argocd/umapyoi/jupyter
-      directory:
-        recurse: true
-        include: "*.{yaml,yml}"
-        exclude: "{values,kustomization}.{yaml,yml}"
   project: infra
   syncPolicy:
     automated:
