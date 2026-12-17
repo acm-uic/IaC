@@ -11,14 +11,29 @@ hub:
       authenticator_class: generic-oauth
     # TODO: Finish setting up OAuth config
 
+# Default user configurations
+singleuser:
+  image: 
+    name: quay.io/jupyter/scipy-notebook
+    tag: latest   # Ik, bad but again default user
+    pullPolicy: IfNotPresent
+  defaultUrl: /lab
+  startTimeout: 900
+  cpu:  # Puny compute power for general members 
+    guarantee: 0.5
+    limit: 2
+  memory:
+    guarantee: 1G
+    limit: 4G
+
 # Stop idle servers to free GPU share
 cull:
   enabled: true
   timeout: 3600
   every: 600
 
-# Network policies
-networkPolicy:
-  egressAllowRules:
-    nonPrivateIPs: true
-    privateIPs: false   # Default values: No LAN access for notebooks
+  # Default values: No LAN access for notebooks but people can download stuff to their notebooks
+  networkPolicy:
+    egressAllowRules:
+      nonPrivateIPs: true
+      privateIPs: false   

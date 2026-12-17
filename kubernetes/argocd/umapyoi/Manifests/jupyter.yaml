@@ -9,7 +9,7 @@ spec:
     server: https://kubernetes.default.svc
   sources:
     - repoURL: https://jupyterhub.github.io/helm-chart/
-      chart: gpu-operator
+      chart: jupyterhub
       targetRevision: 4.5.0
       helm:
         valueFiles:
@@ -23,7 +23,7 @@ spec:
       directory:
         recurse: true
         include: "*.{yaml,yml}"
-        exclude: "values.{yaml,yml}"
+        exclude: "{values,kustomization}.{yaml,yml}"
   project: infra
   syncPolicy:
     automated:
