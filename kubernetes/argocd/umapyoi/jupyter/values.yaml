@@ -31,6 +31,7 @@ hub:
         - email
         - groups
       manage_groups: true
+      auth_state_groups_key: oauth_user.groups
       allowed_groups:
         - ACMUsers
         - ACMLANAdmins
@@ -66,7 +67,7 @@ singleuser:
       - name: dshm
         emptyDir:
           medium: Memory
-          sizeLimit: 4Gi
+          sizeLimit: 1Gi
     extraVolumeMounts:
       - name: dshm
         mountPath: /dev/shm
@@ -76,3 +77,9 @@ cull:
   enabled: true
   timeout: 3600
   every: 600
+
+# Using Kubernetes scheduler to schedule workloads
+scheduling:
+  userScheduler:
+    enabled: false
+

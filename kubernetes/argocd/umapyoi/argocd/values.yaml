@@ -45,7 +45,7 @@ configs:
                 - userAttr: DN
                   groupAttr: member
               nameAttr: cn
-      staticClients:  # Authenticate JupyterHub users through Dex
+      staticClients:  # Authenticate other services through Dex
         - id: jupyterhub
           name: JupyterHub
           secret: $argocd-dex-jupyterhub:clientSecret
