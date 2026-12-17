@@ -1,5 +1,5 @@
 ---
-# Proxies
+# Proxies: LAN only service, for now
 proxy:
   service: 
     type: ClusterIP
@@ -56,7 +56,20 @@ singleuser:
     egressAllowRules:
       nonPrivateIPs: true
       privateIPs: false 
-  # TODO: User storage provisions
+  storage:
+    type: dynamic
+    capacity: 25Gi
+    homeMountPath: /home/jovyan
+    dynamic:
+      storageClass: ceph-rbd
+    extraVolumes:
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 4Gi
+    extraVolumeMounts:
+      - name: dshm
+        mountPath: /dev/shm
 
 # Stop idle servers to free GPU share
 cull:
