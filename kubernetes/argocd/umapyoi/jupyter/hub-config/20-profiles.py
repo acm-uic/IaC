@@ -18,7 +18,7 @@ GPU_PROFILE = {
         "extra_pod_config": {"runtimeClassName": "nvidia"},
         "node_selector": {"nvidia.com/gpu.present": "true"},
         "cpu_limit": 8,
-        "mem_limit": "24G",
+        "mem_limit": "16G",
     },
 }
 
