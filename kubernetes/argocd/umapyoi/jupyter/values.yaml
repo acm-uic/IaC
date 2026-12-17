@@ -6,6 +6,14 @@ proxy:
 
 # General hub config 
 hub:
+  # Mounting configMap for server provisions
+  extraVolumes:
+    - name: hub-config-d
+      configMap:
+        name: hub-config-d
+  extraVolumeMounts:
+    - name: hub-config-d
+      mountPath: /usr/local/etc/jupyterhub/jupyterhub_config.d
   config:
     JupyterHub:
       authenticator_class: generic-oauth
@@ -19,13 +27,12 @@ singleuser:
     pullPolicy: IfNotPresent
   defaultUrl: /lab
   startTimeout: 900
-  cpu:  # Puny compute power for general members 
+  cpu:
     guarantee: 1
     limit: 2
   memory:
     guarantee: 2G
     limit: 4G
-  # Default values: No LAN access for notebooks but people can download stuff to their notebooks
   networkPolicy:
     egressAllowRules:
       nonPrivateIPs: true
