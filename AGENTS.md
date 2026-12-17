@@ -139,10 +139,11 @@ Report every check you ran and its result. A "no changes" plan is evidence only 
 
 ## 7. Git and review
 
-- Every finalized agent action MUST be documented in `agent-logs/` with a markdown file. Create it when the action is finished, before yielding.
-- Filename: `<stack>-<YYYY-MM-DD>-<HHMM>-<slug>.md`, where `<stack>` is the directory under the subsystem (e.g. `azure-frp-gateway`, `kubernetes-argocd-umapyoi`, `nerv`), `<HHMM>` is UTC, and `<slug>` is a short kebab-case summary. Use `repo` for changes that span stacks or touch only root files.
-- Contents: the request, files changed, commands run with their results, what was not verified, and any follow-up. Record outcomes, not intentions. Never include secrets, tokens, or decrypted material.
-- Read-only investigations that change nothing are not logged. Anything that edits, creates, or deletes a file, or runs a command against live infrastructure, is logged.
+- Every finalized task group MUST be documented in `agent-logs/` with a markdown file. A task group is the set of changes that serves one goal (one feature, one fix, one PR). Log the group, not each request: follow-up requests for the same goal belong to the same entry.
+- Prefer reusing an existing entry over creating a file. Before creating one, look in `agent-logs/` for the entry that covers the current task group (same stack and goal). If one exists, append a dated section to it. Create a new file only when no entry covers the group.
+- Filename: `<stack>-<YYYY-MM-DD>-<HHMM>-<slug>.md`, where `<stack>` is the directory under the subsystem (e.g. `azure-frp-gateway`, `kubernetes-argocd-umapyoi`, `nerv`), `<HHMM>` is UTC from `date -u` when the entry is first created, and `<slug>` is a short kebab-case summary. Use `repo` for changes that span stacks or touch only root files. Keep the name when appending.
+- Each section is headed with its UTC date and time and records the request, files changed, commands run with their results, what was not verified, and any follow-up. Write or update the entry before yielding at the end of the task group. Record outcomes, not intentions. Never include secrets, tokens, or decrypted material.
+- Read-only investigations that change nothing are not logged. Anything that edits, creates, or deletes a file, or runs a command against live infrastructure, is logged in its task group's entry.
 - Commit `agent-logs/` entries only when the user asks, like all other changes.
 - Branch from `main`. Keep branches short-lived.
 - Commit subjects follow the repo's style: `type(scope): imperative summary`, with a PR number when merged (e.g. `fix(nerv): ...`, `Publish ... (#NNN)`).
