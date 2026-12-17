@@ -15,7 +15,7 @@ hub:
     - name: hub-config-d
       mountPath: /usr/local/etc/jupyterhub/jupyterhub_config.d
   extraEnv:
-    OAUTH_CLIENT_SECRET:  # TODO: create this secret for Dex integration
+    OAUTH_CLIENT_SECRET:  # OAuth secret for Dex integration
       valueFrom:
         secretKeyRef:
           name: jupyterhub-oidc
@@ -88,3 +88,7 @@ scheduling:
   userScheduler:
     enabled: false
 
+prePuller:
+  hook:
+    enabled: false  # Making sure ArgoCD syncs doesn't choke on image pulls
+  
