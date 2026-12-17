@@ -25,15 +25,14 @@ singleuser:
   memory:
     guarantee: 1G
     limit: 4G
+  # Default values: No LAN access for notebooks but people can download stuff to their notebooks
+  networkPolicy:
+    egressAllowRules:
+      nonPrivateIPs: true
+      privateIPs: false   
 
 # Stop idle servers to free GPU share
 cull:
   enabled: true
   timeout: 3600
   every: 600
-
-  # Default values: No LAN access for notebooks but people can download stuff to their notebooks
-  networkPolicy:
-    egressAllowRules:
-      nonPrivateIPs: true
-      privateIPs: false   
