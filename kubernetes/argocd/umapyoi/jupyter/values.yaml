@@ -20,10 +20,10 @@ singleuser:
   defaultUrl: /lab
   startTimeout: 900
   cpu:  # Puny compute power for general members 
-    guarantee: 0.5
+    guarantee: 1
     limit: 2
   memory:
-    guarantee: 1G
+    guarantee: 2G
     limit: 4G
   # Default values: No LAN access for notebooks but people can download stuff to their notebooks
   networkPolicy:
