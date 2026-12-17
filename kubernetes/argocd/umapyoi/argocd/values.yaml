@@ -45,6 +45,12 @@ configs:
                 - userAttr: DN
                   groupAttr: member
               nameAttr: cn
+      staticClients:  # Authenticate JupyterHub users through Dex
+        - id: jupyterhub
+          name: JupyterHub
+          secret: $argocd-dex-jupyterhub:clientSecret
+          redirectURIs:
+            - https://jupyter.umapyoi.acmuic.org/hub/oauth_callback 
   rbac:
     policy.csv: |
       p, role:none, *, *, */*, deny

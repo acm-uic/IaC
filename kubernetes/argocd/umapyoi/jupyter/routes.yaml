@@ -5,7 +5,7 @@ metadata:
   namespace: jupyter
 spec:
   parentRefs:
-    - name: internal
+    - name: internal  # Since this service is compute-heavy, keep in LAN-only for now
       namespace: gateway-system
       sectionName: https
   hostnames:
