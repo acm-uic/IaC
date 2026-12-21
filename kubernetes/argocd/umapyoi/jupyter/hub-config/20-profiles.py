@@ -19,6 +19,7 @@ GPU_PROFILE = {
         "node_selector": {"nvidia.com/gpu.present": "true"},
         "cpu_limit": 8,
         "mem_limit": "16G",
+        "image_pull_policy": "IfNotPresent",
     },
 }
 

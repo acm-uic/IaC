@@ -49,7 +49,7 @@ singleuser:
   image: 
     name: quay.io/jupyter/scipy-notebook
     tag: latest   # Ik, bad but again default user
-    pullPolicy: IfNotPresent
+    pullPolicy: Always
   cloudMetadata:
     blockWithIptables: false
   defaultUrl: /lab
