@@ -1,4 +1,4 @@
-GPU_GROUPS = {"ACMLANAdmins"}
+GPU_GROUPS = {"ACMLANAdmins", "ACMComputeUsers"}
 GPU_IMAGE = "quay.io/jupyter/pytorch-notebook:cuda12-2026-12-14"
 
 CPU_PROFILE = {
