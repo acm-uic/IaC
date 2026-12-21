@@ -50,6 +50,8 @@ singleuser:
     name: quay.io/jupyter/scipy-notebook
     tag: latest   # Ik, bad but again default user
     pullPolicy: IfNotPresent
+  cloudMetadata:
+    blockWithIptables: false
   defaultUrl: /lab
   startTimeout: 900
   cpu:
@@ -60,6 +62,7 @@ singleuser:
     limit: 4G
   networkPolicy:
     egressAllowRules:
+      cloudMetadataServer: false 
       nonPrivateIPs: true
       privateIPs: false 
   storage:
