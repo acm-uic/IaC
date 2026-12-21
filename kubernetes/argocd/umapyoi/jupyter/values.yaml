@@ -40,6 +40,7 @@ hub:
       auth_state_groups_key: oauth_user.groups
       allowed_groups:
         - ACMUsers
+        - ACMComputeUsers
         - ACMLANAdmins
       admin_groups:
         - ACMLANAdmins
