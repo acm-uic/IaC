@@ -1,0 +1,16 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: jupyterhub
+  namespace: jupyter
+spec:
+  parentRefs:
+    - name: internal  # Since this service is compute-heavy, keep in LAN-only for now
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - jupyter.umapyoi.acmuic.org
+  rules:
+    - backendRefs:
+        - name: proxy-public     # the chart's proxy Service
+          port: 80
