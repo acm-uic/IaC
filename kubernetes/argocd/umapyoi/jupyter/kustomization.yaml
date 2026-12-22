@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: jupyter
 resources:
   - routes.yaml
+  - hub-apiserver-policy.yaml
 configMapGenerator:
   - name: hub-config-d
     files:
