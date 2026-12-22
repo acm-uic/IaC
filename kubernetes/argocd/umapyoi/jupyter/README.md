@@ -11,12 +11,13 @@ The Argo CD application `jupyter` ([`Manifests/jupyter.yaml`](../Manifests/jupyt
 | File | Purpose |
 | --- | --- |
 | [`values.yaml`](values.yaml) | Helm values for the chart: proxy, hub, authentication, default user server, culling |
-| [`kustomization.yaml`](kustomization.yaml) | Builds the `hub-config-d` ConfigMap from `hub-config/` and includes the route |
+| [`kustomization.yaml`](kustomization.yaml) | Builds the `hub-config-d` ConfigMap from `hub-config/` and includes the route and the hub's API server policy |
 | [`routes.yaml`](routes.yaml) | HTTPRoute from the internal Gateway to the chart's `proxy-public` Service |
+| [`hub-apiserver-policy.yaml`](hub-apiserver-policy.yaml) | CiliumNetworkPolicy that lets the hub reach the Kubernetes API server |
 | [`hub-config/10-oidc.py`](hub-config/10-oidc.py) | Reads the OAuth client secret from the hub's environment |
 | [`hub-config/20-profiles.py`](hub-config/20-profiles.py) | CPU and GPU server profiles, and which groups can choose GPU |
 
-The application has three sources. The chart reads `values.yaml` through the `$values` reference. The `jupyter/` folder is rendered with Kustomize because it contains `kustomization.yaml`. Kustomize applies only the ConfigMap and the HTTPRoute, so `values.yaml` and this README are never applied as manifests.
+The application has three sources. The chart reads `values.yaml` through the `$values` reference. The `jupyter/` folder is rendered with Kustomize because it contains `kustomization.yaml`. Kustomize applies only the ConfigMap, the HTTPRoute and the CiliumNetworkPolicy, so `values.yaml` and this README are never applied as manifests.
 
 ### Access and routing
 
@@ -72,6 +73,8 @@ The chart creates a NetworkPolicy for user pods and Cilium enforces it.
 | `cloudMetadataServer` | `false` | `169.254.169.254` is blocked |
 
 `singleuser.cloudMetadata.blockWithIptables` is `false`. The chart's default adds a privileged iptables init container to every user pod. The NetworkPolicy already blocks the metadata address, and the init container would need privileges the `jupyter` namespace does not grant.
+
+The hub needs the Kubernetes API to create and watch user pods. The chart's hub NetworkPolicy allows private IP ranges with `ipBlock` rules, but Cilium does not apply CIDR rules to node IPs, and the Talos API server listens on the control-plane nodes' host network. [`hub-apiserver-policy.yaml`](hub-apiserver-policy.yaml) allows the hub's egress to Cilium's `kube-apiserver` entity. It only adds an allow rule, so the hub's other egress is still limited by the chart's policy. Without it, spawns fail after `startTimeout` and the hub log shows `Reflector with key ('pods', 'jupyter') failed to start` with a `TimeoutError`.
 
 ## Environment specs
 
@@ -164,6 +167,7 @@ Sign in as a member of `ACMLANAdmins` and check the following.
 | Symptom | Likely cause |
 | --- | --- |
 | Hub pod restarts with `KeyError: 'OAUTH_CLIENT_SECRET'` | `jupyter/jupyterhub-oidc` is missing |
+| Spawn fails after 900 s, hub log shows `Reflector … failed to start` and `TimeoutError` | The hub cannot reach the API server. Check that `hub-apiserver-policy.yaml` is applied and its selector matches the hub pod |
 | Dex shows "Invalid redirect_uri" | Callback URL differs between the two values files |
 | Hub logs show `invalid_client` during login | The two Secret copies differ, or Dex has not reloaded |
 | Every user gets 403 after login | The groups list is empty or the names do not match `allowed_groups` |
