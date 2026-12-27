@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository. The human overview is `README.md`. Subsystem runbooks are linked below. When this file and a runbook disagree, the more specific runbook wins; fix this file in the same change.
+Guidance for AI agents working in this repository. The human overview is `README.md`. If this guide conflicts with a subsystem runbook, report the discrepancy first. Follow the more specific runbook without bypassing approval requirements. Don't expand the task to fix unrelated documentation.
 
 ## 1. What this repo is
 
@@ -17,7 +17,7 @@ Infrastructure as Code for ACM@UIC: Azure, on-prem Proxmox, Kubernetes (Umapyoi 
 | `kubernetes/talos/` | Talos notes (`CMD.md`) | Talos |
 | `helm_charts/jira/` | Custom chart | Helm |
 | `nerv/` | NERV HPC as a bootc image: `Containerfile`, `makefile`, `etc/`, `usr/`, `crypt/` | bootc, podman, SOPS, Vault |
-| `raspberrypi/ansible/playbooks/` | Ansible | Ansible |
+| `raspberrypi/ansible/playbooks/`, `vsphere/ansible/playbooks/` | Raspberry Pi and vSphere automation | Ansible |
 | `images/iac-runner/` | Runner image for IaC workflows | Docker |
 | `.github/workflows/`, `.github/scripts/` | CI/CD and CI helper scripts | GitHub Actions |
 | `shell.nix`, `.envrc` | Dev shell (`use nix`) | Nix |
@@ -33,23 +33,23 @@ Read the nearest `README.md` before changing a stack. Key runbooks:
 ## 2. Safeguards
 
 1. **Merging to `main` deploys.** `kubernetes/argocd/umapyoi/iac.yml` syncs `kubernetes/argocd/umapyoi/Manifests` with `automated`, `prune: true`, `selfHeal: true`. Its project is `default`. The `frp-client` app (`Manifests/frp-client.yaml`) also syncs automatically with pruning. Merged manifests apply without a human gate, and removed files are pruned. Review them as production changes. Multi-PR rollouts have a documented order in the runbooks; don't merge out of order.
-2. **Terraform/OpenTofu applies follow reviewed plans.** Don't run `apply`, `destroy`, `import`, `state rm`, `state mv`, `force-unlock`, or select the `prod` workspace against real backends from a local machine unless the user asks for that exact command. Plan review is the default.
+2. **Review plans before applying.** Not every workflow applies the plan reviewed on the PR (see §4). Don't run `apply`, `destroy`, `import`, `state rm`, `state mv`, `force-unlock`, or select the `prod` workspace against real backends from a local machine unless the user asks for that exact command.
 3. **Never hand-edit or download remote state.** Azure backends use `acmhybridstore` / `acm-terraform-state`. Don't download, restore, or overwrite `*.tfstate` files. Use `removed`/`import` blocks or a reviewed `state mv`.
 4. **Never commit secrets.** No plaintext keys, tokens, kubeconfigs, passwords, or decrypted SOPS content. Secrets come from GitHub Actions secrets/vars, Vault (`vault.acmuic.org`), SOPS, or Vault Secrets Operator. Scan diffs before proposing a commit.
-5. **Don't print secret values.** When reading configs, print key names or redact values, e.g. `sed -E 's/=.*/=<redacted>/'`.
+5. **Don't print secret values.** Use a format-aware parser to list only key names (e.g. `jq -r 'keys[]'` for a JSON object, a safe YAML loader for YAML mappings). Never dump the input, parser errors containing source lines, or values. Don't rely on regex redaction.
 6. **Don't disable safety checks to get green.** No `-target`, `checkov:skip`, removing `prevent_destroy`, flipping `removed { destroy = false }`, changing `cancel-in-progress`, or renaming status checks to unblock a change without a stated reason in the PR.
-7. **Ask before production-impacting commands**: `make latest` / `make test` in `nerv/` (pushes images and reboots nodes), `bootc upgrade && reboot`, `kubectl apply|delete` or `helm upgrade` against production, DNS record changes, and changes to Proxmox guests (VMIDs, storage, HA) or to `kube-system` / `gateway-system` resources.
+7. **Ask before production-impacting commands.** This includes dispatching either gateway operation (`plan` or `deploy`), publishing NERV images (`make`, `make latest`, `make test`), `bootc upgrade && reboot`, production `kubectl apply`, `kubectl delete` or `helm upgrade`, DNS changes, and changes to Proxmox guests (VMIDs, storage, HA) or `kube-system` / `gateway-system` resources. In `nerv/`, **bare `make` defaults to `latest` and reboots cluster nodes**.
 8. **Keep the status check name `Plan safety regression tests` stable.** The Maid Café plan workflow notes that branch protection depends on it.
 9. **Don't commit or push unless the user asks.**
 10. **Don't edit other people's SOPS/tfvars/secret files** (`enc.yml`, `.sops.yaml`, `configuration/*.tfvars`) without asking.
-11. **Stay in your stack.** An agent MUST NOT create, edit, delete, or run commands against files outside its working directory's stack without the user's explicit approval. A stack is the directory the agent was started in, e.g. `nerv/`, `azure/terraform/stacks/frp-gateway/`, or `kubernetes/argocd/umapyoi/`. Examples: an agent in `nerv/` must not edit `kubernetes/**/*.yaml`; an agent in `kubernetes/argocd/umapyoi/` must not edit `proxmox/`. Read-only lookups for context are allowed, but any change outside the stack is not. To make a cross-stack change, the agent MUST stop, state the file(s), the change, and why the change is needed for this task, and ask. It proceeds only if the user approves that specific change. Approval covers only the change described; a new change needs a new approval. Record approved cross-stack changes in the agent log.
+11. **Stay in your stack.** Your scope is the directory you started in (e.g. `nerv/` or `kubernetes/argocd/umapyoi/`). The only exception without approval is reading repository files for context. Before creating, editing, deleting, or running tools against another stack, stop and ask. Name the files, the proposed change or command, and why this task needs it. Proceed only with explicit approval for that specific action. For example, permission to edit `nerv/` does not cover editing or validating Kubernetes manifests.
 
 ## 3. Conventions by subsystem
 
 ### Terraform / OpenTofu
-- Each stack is a root module with a `backend "azurerm"` block (in `backend.tf` or `providers.tf`), `providers.tf`, `variables.tf`, `outputs.tf`, and `configuration/<env>.tfvars`. Keep existing `required_version` and provider pins; don't upgrade them incidentally. Pins differ between stacks: `acm-general` pins azurerm `4.9.0` and `azuread` `3.0.2`; `frp-gateway` uses `~> 4.81.0`.
-- Workspace: `maid-cafe-k8s` is applied in workspace `prod` (`tofu workspace select prod` in the apply workflow); `acm-member-portal` uses `TF_WORKSPACE: prod`.
-- State keys are per stack and must be read from each `backend` block. They are not always the stack name (`umapyoi-frp-gateway.tfstate`).
+- Each stack is a root module. Read its `backend` block and runbook before selecting a backend, state key or variable file. Most use `azurerm` and `configuration/<env>.tfvars`; `1_k8s_cluster_setup` uses the `kubernetes` backend and `configurations/acmapp_prod.tfvars`. State keys need not match stack names (e.g. `umapyoi-frp-gateway.tfstate`).
+- Respect `required_version` and provider pins. `acm-general`, `sysadmin-demo` and `acm-member-portal` require Terraform `1.9.8`; `vault-injector` requires exactly `1.5.2`. Don't upgrade pins incidentally.
+- The Maid Café and `acm-member-portal` workflows set `TF_WORKSPACE: prod`.
 - Renaming a resource label needs a `moved` block or `state mv`. Renaming a file alone changes nothing (`maid-cafe-k8s/README.md`).
 - `lifecycle.prevent_destroy` and `removed { destroy = false }` are deliberate. Read the comment before changing them.
 - Mark sensitive variables and outputs `sensitive = true`. Don't put secrets in `default =` or tfvars. Tracked tfvars (7 files, e.g. `proxmox/terraform/stacks/maid-cafe-k8s/configuration/prod.tfvars`) hold non-secret config; their comments say tokens come from GitHub Actions.
@@ -58,7 +58,7 @@ Read the nearest `README.md` before changing a stack. Key runbooks:
 ### Kubernetes / Argo CD
 - `kubernetes/argocd/umapyoi/Manifests/` holds Argo CD `Application` and `AppProject` objects (for example `project-infra.yml`, `frp-client.yaml`). Adding a file there is a deploy, because `iac.yml` syncs the whole directory.
 - The `infra` AppProject (`Manifests/project-infra.yml`) allows all sources, destinations, and cluster-scoped kinds (`group: '*'`, `kind: '*'`). Treat any Application that uses it as privileged.
-- Kustomize: `kubectl kustomize <dir> >/dev/null`. CI runs `stackrox/kube-linter-action` with `.github/kubelintcfg.yml` on PRs to `main` that touch `kubernetes/**/*.yml|yaml`.
+- `umapyoi/Manifests/` contains plain YAML, not a Kustomize root. Check the source, destination, project and sync policy of each affected Application. See §6 for checks by manifest type.
 - Gateway listeners: on port 443, an HTTPS listener and a TLS passthrough listener must not share a hostname (Cilium rejects it). Use exact hostnames per public listener. Details: `shared-gateways/README.md`.
 - ExternalDNS and Terraform own DNS records. Don't add manual records they already manage.
 - Secrets in manifests are SOPS-encrypted or pulled by Vault Secrets Operator. Commit `*.example` templates only (e.g. `ceph-csi-operator/secret.yml.example`).
@@ -67,12 +67,13 @@ Read the nearest `README.md` before changing a stack. Key runbooks:
 - Charts live under `helm_charts/`. Keep `values.yaml` defaults safe. Run `helm lint` and `helm template` before a PR.
 
 ### Ansible
-- `raspberrypi/ansible/playbooks/` is the only Ansible tree found. Check the inventory before running anything. Don't run playbooks against production hosts without approval.
+- Check the inventory and target hosts for both Raspberry Pi and vSphere automation. Don't run playbooks against production hosts without approval.
 - Prefer modules over `shell`/`command`. Use `no_log: true` on tasks that handle credentials.
 
 ### nerv (bootc)
-- Edit `etc/` and `usr/` only. Prefer drop-in directories (`foo.conf.d/`). Don't write to `/usr/bin` or `/usr/lib` on a node.
-- OS packages go in `Containerfile`, per the comments there.
+- Put configuration and scripts in `etc/` or `usr/`. Prefer drop-ins (`foo.conf.d/`). Don't write to `/usr/bin` or `/usr/lib` on a node.
+- Put OS package changes near the end of `Containerfile`, before the `etc/` and `usr/` copies. Follow the comments there.
+- `make test` builds and pushes `:test` without rebooting nodes. To activate it, separately obtain approval for `bootc upgrade && reboot` on `bootc-test` only. `make latest` (also bare `make`) publishes the production image and triggers cluster upgrades and reboots.
 - Secrets live in `crypt/`, encrypted with `crypt/.sops.yaml`: a Vault Transit key (`nerv-sops/keys/main`) plus `age:` recipients, which hold SSH ed25519 public keys. `crypt/refresh.sh` requires `consul-template` and `sops`. Never commit decrypted material.
 - `usr/local/bin/sops` and `usr/local/bin/vault` are small POSIX `sh` wrappers, not binaries. Read them before editing.
 
@@ -84,25 +85,27 @@ Read the nearest `README.md` before changing a stack. Key runbooks:
 ### FRP gateway (Umapyoi public ingress)
 - One Azure VM runs `frps` (FRP `0.72.0`). `frpc` runs in-cluster from `kubernetes/argocd/umapyoi/frp-client`, configured by `frpc.toml` and `settings.env` through Kustomize `configMapGenerator`.
 - `frpc.toml`'s `auth.token` is a reference, not a literal. Token and certificate rotation are in `OPERATIONS.md`. Follow it in order.
-- Local test: `azure/terraform/stacks/frp-gateway/tests/test-tunnel.sh`. It needs `frps` and `frpc` on `PATH`, `unshare` (user namespaces), `curl`, `ip`, `openssl`, and `python3`.
+- The tunnel test requires Linux with unprivileged user namespaces, `unshare`, `curl`, `ip`, `openssl` and `python3`. Both `frps --version` and `frpc --version` must report exactly `0.72.0`. If the shell supplies another version, use matching binaries on `PATH`; don't relax the test.
+- For saved-plan review, follow the gateway `README.md` at the planned commit. Match the runner's OpenTofu version (`1.12.6`), not whatever is on `PATH`. Use `tofu init -backend=false -lockfile=readonly` and `tofu show -no-color` on the saved plan in a private temporary directory. Remove it after review. Don't publish the plan or its contents.
 
 ## 4. Workflows
 
 | Workflow | Trigger | Does |
 | --- | --- | --- |
-| `azure_terraform_plan.yml` | PR | fmt, validate, plan for Azure stacks |
-| `azure_terraform_apply.yml` | Push to `main` for `azure/terraform/stacks/**` except `frp-gateway`; dispatch | Applies via `dflook/terraform-apply@v3`, per stack. Auto-applies on merge. |
-| `onprem_cafe_terraform_plan.yml` | PR (paths), dispatch | `Plan safety regression tests` (unittest and node tests), then OpenTofu fmt/validate/plan for `maid-cafe-k8s`. Concurrency `maid-cafe-terraform-prod`, `cancel-in-progress: false` |
-| `onprem_cafe_terraform_apply.yml` | `workflow_dispatch` only | Applies Maid Café. Shares the `maid-cafe-terraform-prod` concurrency group |
+| `azure_terraform_plan.yml` | PR touching this workflow or Azure stacks except `frp-gateway` | Checks formatting, validates and plans only `acm-general` and `sysadmin-demo` |
+| `azure_terraform_apply.yml` | Push to `main` touching this workflow or Azure stacks except `frp-gateway`; no dispatch | Auto-applies only `acm-general` and `sysadmin-demo` via `dflook/terraform-apply@v3` |
+| `onprem_cafe_terraform_plan.yml` | PR (paths), dispatch | `Plan safety regression tests` and `maid-cafe-k8s` OpenTofu fmt/validate/plan run independently. Concurrency `maid-cafe-terraform-prod`, `cancel-in-progress: false` |
+| `onprem_cafe_terraform_apply.yml` | Dispatch only; shares the plan concurrency group | Review a fresh production plan first. Dispatch generates and applies its **own** saved plan, not the PR plan |
 | `k8s_terraform_plan.yml` | PR (paths for `acm-member-portal`) | Plan |
-| `k8s_terraform_apply.yml` | Push to `main` (paths), dispatch | Apply with `TF_WORKSPACE=prod` |
-| `umapyoi_public_gateway.yml` | Dispatch: `operation` = `plan` or `deploy` | `plan` uploads the plan to `umapyoi-frp-plans/$GITHUB_SHA/` and writes a summary. `deploy` applies only a `PLAN_ID` of the form `<run>-<attempt>` from a plan on the same commit |
-| `kubelint.yml` | PR to `main` touching `kubernetes/**/*.yml|yaml` | kube-linter with `.github/kubelintcfg.yml` |
+| `k8s_terraform_apply.yml` | Push to `main` (paths), dispatch | `acm-member-portal` runs `terraform apply -auto-approve` in `prod` without a saved plan |
+| `umapyoi_public_gateway.yml` | Same-repo PR to `main` (paths) | Backend-free OpenTofu validation and Kustomize rendering of `frp-client` only. No production plan |
+| `umapyoi_public_gateway.yml` | Dispatch on `main` (approval required for each operation) | `plan` can create the `prod` workspace and uploads a private plan to Azure. `deploy` applies the reviewed plan ID (`<run>-<attempt>`) for the same commit |
+| `kubelint.yml` | PR to `main` touching `kubernetes/**/*.yml` or `kubernetes/**/*.yaml` | kube-linter with `.github/kubelintcfg.yml` |
 | `iac-runner-image.yml` | Changes in `images/iac-runner/**` | Builds on PRs; pushes `ghcr.io/acm-uic/iac-runner` only on `main` |
 | `labels.yml` | Push to `main` for `.github/labels.yml` | Syncs labels |
 
 Rules for workflow edits:
-- Plan and apply are separate jobs. Apply consumes the reviewed plan, not a fresh plan.
+- For new workflows, separate plan and apply jobs and apply the exact reviewed plan. Don't assume existing workflows provide this guarantee; see the table above.
 - Least-privilege `permissions:`. Keep `id-token: write` only where OIDC is used.
 - Pin third-party actions to full SHAs with a version comment, as `azure/login` does. The repo mixes tags and SHAs (`actions/checkout@v4` appears in several). Don't add tag-only pins to new workflows.
 - Keep `concurrency` groups on anything that touches production state.
@@ -115,7 +118,7 @@ Rules for workflow edits:
 - `KUBECONFIG="$PWD/k8s-kubeconfig"`. `*-kubeconfig` is gitignored. Never commit it.
 - `VAULT_ADDR=https://vault.acmuic.org` and `VAULT_SKIP_VERIFY="true"`. Intentional: the internal Vault uses a self-signed certificate. Don't copy skip-verify into new scripts or new tooling that can verify the CA.
 - Packages cover the repo's CI and local work: Ansible, kubectl, Helm, Kustomize, kube-linter, OpenTofu, Azure CLI, bootc, podman, Vault CLI, sops, consul-template, pssh, FRP (`frps`/`frpc`), iproute2, openssl, python3, actionlint, shellcheck, jq, curl, and Node.js.
-- Terraform is commented out because nixpkgs' version (1.17.2) does not match the pinned `1.9.8`. Use OpenTofu from the shell, or install Terraform 1.9.8 yourself to match the runner.
+- The shell imports unpinned `<nixpkgs>`. Check tool versions, not just availability, especially FRP and OpenTofu (§3). Terraform is not included. Use the version required by the stack; don't substitute OpenTofu for a Terraform pin.
 
 Agents may use `shell.nix` through direnv (`direnv exec . <tool>`, or `nix-shell --run '<cmd>'`) to invoke any tool it provides. Check with `command -v` inside that environment, not the host PATH, before concluding a tool is missing. Do not install tools globally or edit `shell.nix` to add one without asking.
 
@@ -125,28 +128,25 @@ Run the cheapest check that covers the change. Don't run apply-scale commands to
 
 | Change | Run |
 | --- | --- |
-| Terraform (any stack) | `terraform fmt -check -diff -recursive`; in the stack, `terraform init -input=false -backend=false && terraform validate -no-color` (OpenTofu: `tofu`) |
+| Terraform / OpenTofu | In the stack: `terraform fmt -check -diff -recursive`, then `terraform init -input=false -backend=false && terraform validate -no-color`. Use `tofu` for OpenTofu stacks; add `-lockfile=readonly` to gateway init |
 | Maid Café plan tooling (`.github/scripts/`) | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'` and `node --test .github/scripts/test_*proxmox_plan.cjs` |
-| Umapyoi gateway script | `shellcheck .github/scripts/umapyoi_gateway_tofu.sh`; the `plan` operation in CI |
+| Umapyoi gateway script | `shellcheck .github/scripts/umapyoi_gateway_tofu.sh` and the PR validation checks in §4. Don't dispatch `plan` or `deploy` as a verification step |
 | FRP tunnel | `azure/terraform/stacks/frp-gateway/tests/test-tunnel.sh` (isolated namespaces, loopback only) |
-| Kustomize / Argo CD manifests | `kubectl kustomize <dir> >/dev/null`; `kube-linter lint --config .github/kubelintcfg.yml <dir>` |
+| Kubernetes YAML, including plain Argo CD manifests | `kube-linter lint --config .github/kubelintcfg.yml <dir>` from the repo root. Review Argo CD settings per §3 |
+| Kustomize roots only | Also run `kubectl kustomize <dir> >/dev/null` where a kustomization file exists |
 | Helm chart | `helm lint helm_charts/jira` and `helm template helm_charts/jira >/dev/null` |
 | Workflows | `actionlint` |
-| nerv image | Build only when asked. `make test` / `make latest` only on explicit request |
-| Terraform plan review | `plan` only, against the correct workspace and backend; review with the user |
+| NERV image | No build by default. Get explicit approval before any publish or reboot (§2–3) |
+| Terraform / OpenTofu plan review | Verify the commit, workspace and backend with the user. Review the saved plan when available (§3 for FRP). Don't apply during review |
 
 Report every check you ran and its result. A "no changes" plan is evidence only for the stack and state it ran against.
 
 ## 7. Git and review
 
-- Every finalized task group MUST be documented in `agent-logs/` with a markdown file. A task group is the set of changes that serves one goal (one feature, one fix, one PR). Log the group, not each request: follow-up requests for the same goal belong to the same entry.
-- Prefer reusing an existing entry over creating a file. Before creating one, look in `agent-logs/` for the entry that covers the current task group (same stack and goal). If one exists, append a dated section to it. Create a new file only when no entry covers the group.
-- Filename: `<stack>-<YYYY-MM-DD>-<HHMM>-<slug>.md`, where `<stack>` is the directory under the subsystem (e.g. `azure-frp-gateway`, `kubernetes-argocd-umapyoi`, `nerv`), `<HHMM>` is UTC from `date -u` when the entry is first created, and `<slug>` is a short kebab-case summary. Use `repo` for changes that span stacks or touch only root files. Keep the name when appending.
-- Each section is headed with its UTC date and time and records the request, files changed, commands run with their results, what was not verified, and any follow-up. Write or update the entry before yielding at the end of the task group. Record outcomes, not intentions. Never include secrets, tokens, or decrypted material.
-- Read-only investigations that change nothing are not logged. Anything that edits, creates, or deletes a file, or runs a command against live infrastructure, is logged in its task group's entry.
-- Commit `agent-logs/` entries only when the user asks, like all other changes.
 - Branch from `main`. Keep branches short-lived.
 - Commit subjects follow the repo's style: `type(scope): imperative summary`, with a PR number when merged (e.g. `fix(nerv): ...`, `Publish ... (#NNN)`).
+- Commit messages should state the goal the change advances and explain why this approach helps achieve it. Use the body when the subject alone doesn't convey both.
+- Keep durable decisions in architecture docs and operational procedures in runbooks. Keep session notes and agent transcripts out of version control.
 - Don't force-push `main` or rewrite shared history.
 - PR descriptions cover: what changed, plan or diff summary, which Argo CD apps or stacks are affected, rollout order, and rollback steps.
 
@@ -165,6 +165,6 @@ Ask before:
 - Changing an Argo CD Application, AppProject, or sync policy in `umapyoi`.
 - Changing a `removed` block, `prevent_destroy`, VMID, storage, MAC, or HA policy on a Proxmox guest.
 - Editing SOPS files, `.sops.yaml` recipients, or Vault policies.
-- Any change outside the working directory's stack (§2 item 11).
+- Any cross-stack action beyond reading repository files for context (§2 item 11).
 - Touching DNS records owned by Terraform (`acm-general`) or ExternalDNS.
 - Anything that needs credentials you don't have. Report what's missing; don't guess or fabricate values.
