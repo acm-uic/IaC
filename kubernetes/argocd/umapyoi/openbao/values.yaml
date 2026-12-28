@@ -1,1 +1,18 @@
 ---
+server:
+  # A sealed pod must not block the other Raft peers from starting.
+  podManagementPolicy: Parallel
+  service:
+    # Only the headless service needs to discover sealed peers.
+    publishNotReadyAddresses: false
+  standalone:
+    enabled: false
+  ha:
+    enabled: true
+    replicas: 3
+    raft:
+      enabled: true
+      setNodeId: true
+  dataStorage:
+    enabled: true
+    storageClass: ceph-rbd
