@@ -1,5 +1,18 @@
 ---
 server:
+  # Bootstrap with the Azure-assigned client ID before Argo CD syncs (see README).
+  serviceAccount:
+    create: false
+    name: openbao
+  extraLabels:
+    azure.workload.identity/use: "true"
+  # Keep executable plugins separate from the Raft data on Ceph.
+  volumes:
+    - name: plugins
+      emptyDir: {}
+  volumeMounts:
+    - name: plugins
+      mountPath: /openbao/plugins
   # A sealed pod must not block the other Raft peers from starting.
   podManagementPolicy: Parallel
   service:
@@ -13,6 +26,30 @@ server:
     raft:
       enabled: true
       setNodeId: true
+      config: |
+        ui = true
+
+        listener "tcp" {
+          tls_disable = 1
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+        }
+
+        storage "raft" {
+          path = "/openbao/data"
+        }
+        service_registration "kubernetes" {}
+
+        plugin_directory = "/openbao/plugins"
+        plugin_auto_download = true
+        plugin "kms" "azurekeyvault" {
+          image = "ghcr.io/openbao/openbao-plugin-kms-azure:v0.1.1@sha256:505c99420e6c55722f7892e0ab367ab36712ddd54fe554c80b225e405e3f3a78"
+        }
+        seal "azurekeyvault" {
+          auth_method = "workload_identity"
+          vault_name = "acmuic-umapyoi-openbao"
+          key_name = "openbao-unseal"
+        }
   dataStorage:
     enabled: true
     storageClass: ceph-rbd
