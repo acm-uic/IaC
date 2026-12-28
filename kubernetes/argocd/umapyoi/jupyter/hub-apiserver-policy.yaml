@@ -1,0 +1,13 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hub-to-kube-apiserver
+  namespace: jupyter
+spec:
+  # Cilium CIDR rules don't match node IPs, so the chart's ipBlock egress can't reach the API server
+  endpointSelector:
+    matchLabels:
+      component: hub
+  egress:
+    - toEntities:
+        - kube-apiserver
