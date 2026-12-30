@@ -34,6 +34,7 @@ resource "azurerm_key_vault" "umapyoi_openbao" {
     ip_rules = [
       "131.193.0.0/16",
       "128.248.0.0/16",
+      "192.43.252.0/24",
     ]
   }
 
