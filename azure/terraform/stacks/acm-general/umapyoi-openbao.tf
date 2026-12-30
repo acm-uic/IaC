@@ -25,6 +25,18 @@ resource "azurerm_key_vault" "umapyoi_openbao" {
   purge_protection_enabled   = true
   tags                       = local.umapyoi_tags
 
+  # OpenBao needs the public endpoint from on-premises, including during recovery.
+  public_network_access_enabled = true
+
+  network_acls {
+    default_action = "Deny"
+    bypass         = "None"
+    ip_rules = [
+      "131.193.0.0/16",
+      "128.248.0.0/16",
+    ]
+  }
+
   lifecycle {
     prevent_destroy = true
 
