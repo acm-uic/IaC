@@ -42,7 +42,7 @@ SERVICES = {
     },
     "portal": {
         "env_file": None,
-        "user": "nginx",
+        "user": "root",
         "home": "/home/nginx",
         "workdir": "/",
         "cert": False,
@@ -50,7 +50,7 @@ SERVICES = {
     },
     "nginx": {
         "env_file": None,
-        "user": "nginx",
+        "user": "root",
         "home": "/home/nginx",
         "workdir": "/",
         "cert": False,
@@ -106,7 +106,12 @@ def main() -> int:
         env.update(load_env_file(env_path))
 
     os.chdir(spec["workdir"])
-    argv = ["/command/s6-setuidgid", spec["user"], *spec["argv"]]
+    # nginx must start as root so it can reopen /dev/stdout under s6; workers
+    # then drop to the nginx account from the user directive in nginx.conf.
+    if spec["user"] == "root":
+        argv = list(spec["argv"])
+    else:
+        argv = ["/command/s6-setuidgid", spec["user"], *spec["argv"]]
     os.execve(argv[0], argv, env)
     return 1
 
