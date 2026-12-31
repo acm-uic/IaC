@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acm-uic.invalid/schemas/model-profile.schema.json",
+  "title": "Model profile",
+  "description": "A vendor-neutral description of one serving role, the artifact that fills it today, its hardware fit, and what replaces it when that artifact is unavailable.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile_id",
+    "role",
+    "candidate_id",
+    "family",
+    "params_total_b",
+    "params_active_b",
+    "quant",
+    "weights_bytes",
+    "kv_bytes_per_token",
+    "max_context_tokens",
+    "resident_bytes_estimate",
+    "tokens_per_sec",
+    "license",
+    "access",
+    "deploy_backend",
+    "placement",
+    "frontier_dependents",
+    "local_viable",
+    "fallback_chain",
+    "acceptance",
+    "evidence"
+  ],
+  "properties": {
+    "profile_id": {
+      "type": "string",
+      "pattern": "^role\\.[a-z0-9-]+$",
+      "description": "Stable slug for the role. Must not contain a model or vendor name."
+    },
+    "role": {
+      "enum": ["chat", "code", "embedding", "vision", "audio", "rerank", "router"]
+    },
+    "candidate_id": {
+      "type": "string",
+      "minLength": 3,
+      "description": "Exact repository or artifact identifier for the model filling this role now."
+    },
+    "family": { "type": "string", "minLength": 1 },
+    "params_total_b": { "type": "number", "exclusiveMinimum": 0 },
+    "params_active_b": { "type": "number", "exclusiveMinimum": 0 },
+    "quant": {
+      "enum": ["bf16", "fp8", "int8", "awq4", "gptq4", "gguf_q4_k_m"]
+    },
+    "weights_bytes": { "type": "integer", "minimum": 1 },
+    "kv_bytes_per_token": { "type": "integer", "minimum": 0 },
+    "max_context_tokens": { "type": "integer", "minimum": 1 },
+    "resident_bytes_estimate": { "type": "integer", "minimum": 1 },
+    "tokens_per_sec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "kind", "basis", "measured_at", "hardware"],
+      "properties": {
+        "value": { "type": "number", "minimum": 0 },
+        "kind": { "enum": ["measured", "estimated"] },
+        "basis": { "type": "string", "minLength": 1 },
+        "measured_at": {
+          "type": ["string", "null"],
+          "description": "ISO date. Required to be non-null when kind is measured."
+        },
+        "hardware": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "measured" } } },
+          "then": { "properties": { "measured_at": { "type": "string" } } }
+        }
+      ]
+    },
+    "license": { "type": "string", "minLength": 1 },
+    "access": { "enum": ["open", "gated_manual", "gated_auto", "private"] },
+    "deploy_backend": { "enum": ["vllm", "sglang", "faster-whisper", "tei", "custom"] },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_role", "gpus", "replicas", "preemptible"],
+      "properties": {
+        "node_role": { "type": "string", "minLength": 1 },
+        "gpus": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "replicas": { "type": "integer", "minimum": 0 },
+        "preemptible": { "type": "boolean" }
+      }
+    },
+    "frontier_dependents": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Capabilities that regress if no frontier model is reachable. Empty means the role is fully local-capable."
+    },
+    "local_viable": { "type": "boolean" },
+    "fallback_chain": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Ordered candidate ids to try when the primary artifact is unavailable."
+    },
+    "acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check", "expect", "timeout_s"],
+      "properties": {
+        "check": { "type": "string", "minLength": 1 },
+        "expect": { "type": "string", "minLength": 1 },
+        "timeout_s": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "captured_at", "method"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "captured_at": { "type": "string", "minLength": 4 },
+        "method": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
