@@ -1,21 +1,14 @@
 # Combined Harbor 2.16 image for linux/amd64 and linux/arm64.
 # Each upstream image is pinned by its multi-arch index digest.
+# FROM lines carry the pins so Dependabot can open Harbor release pull requests.
 
-ARG HARBOR_CORE_IMAGE=goharbor/harbor-core:v2.16.0@sha256:0cf4b2269955cb88b0617518573426383705cc9ed54af2801a0a26afc95a3a71
-ARG HARBOR_JOBSERVICE_IMAGE=goharbor/harbor-jobservice:v2.16.0@sha256:72f2ea2daf9f4279be54775090d2dcb6834e111ac635df8f6a88d13536785f60
-ARG HARBOR_REGISTRY_IMAGE=goharbor/registry-photon:v2.16.0@sha256:e345b0283d520a567c2fdaf91497d8928e0453f2880c14541e13330e6ba16c9a
-ARG HARBOR_REGISTRYCTL_IMAGE=goharbor/harbor-registryctl:v2.16.0@sha256:6763c946ced0434b3c98f051003a25ed38724c8187a46a3917e1ded6826d3c12
-ARG HARBOR_PORTAL_IMAGE=goharbor/harbor-portal:v2.16.0@sha256:58f6b3f0e2a1ba17c1305e76a817421647fba10671030b8b5aa1cf7819d5eecd
-ARG HARBOR_TRIVY_IMAGE=goharbor/trivy-adapter-photon:v2.16.0@sha256:b074ef1da4e69bb1d5bb489db36dabea96c57fdac71e689078e9589847f869ae
-ARG HARBOR_PREPARE_IMAGE=goharbor/prepare:v2.16.0@sha256:c21cd339f1dd5ac60c6d91f397675660f634726c0bf8cab5d3a1d4f1da124b28
-
-FROM ${HARBOR_JOBSERVICE_IMAGE} AS jobservice
-FROM ${HARBOR_REGISTRY_IMAGE} AS registry
-FROM ${HARBOR_REGISTRYCTL_IMAGE} AS registryctl
-FROM ${HARBOR_PORTAL_IMAGE} AS portal
-FROM ${HARBOR_TRIVY_IMAGE} AS trivy
-FROM ${HARBOR_PREPARE_IMAGE} AS prepare
-FROM ${HARBOR_CORE_IMAGE}
+FROM goharbor/harbor-jobservice:v2.16.0@sha256:72f2ea2daf9f4279be54775090d2dcb6834e111ac635df8f6a88d13536785f60 AS jobservice
+FROM goharbor/registry-photon:v2.16.0@sha256:e345b0283d520a567c2fdaf91497d8928e0453f2880c14541e13330e6ba16c9a AS registry
+FROM goharbor/harbor-registryctl:v2.16.0@sha256:6763c946ced0434b3c98f051003a25ed38724c8187a46a3917e1ded6826d3c12 AS registryctl
+FROM goharbor/harbor-portal:v2.16.0@sha256:58f6b3f0e2a1ba17c1305e76a817421647fba10671030b8b5aa1cf7819d5eecd AS portal
+FROM goharbor/trivy-adapter-photon:v2.16.0@sha256:b074ef1da4e69bb1d5bb489db36dabea96c57fdac71e689078e9589847f869ae AS trivy
+FROM goharbor/prepare:v2.16.0@sha256:c21cd339f1dd5ac60c6d91f397675660f634726c0bf8cab5d3a1d4f1da124b28 AS prepare
+FROM goharbor/harbor-core:v2.16.0@sha256:0cf4b2269955cb88b0617518573426383705cc9ed54af2801a0a26afc95a3a71
 
 ARG TARGETARCH
 ARG S6_OVERLAY_VERSION=3.2.3.2
