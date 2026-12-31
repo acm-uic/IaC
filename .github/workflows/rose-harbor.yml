@@ -1,0 +1,104 @@
+name: ROSE Harbor
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/rose-harbor.yml
+      - mikrotik/ansible/playbooks/rose-harbor/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rose-harbor-${{ github.event_name == 'workflow_dispatch' && 'prod' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check ROSE Harbor
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: acmapp-builder
+    defaults:
+      run:
+        shell: bash
+        working-directory: mikrotik/ansible/playbooks/rose-harbor
+    env:
+      ROSE_HOST: ${{ vars.ROSE_HOST }}
+      ROSE_API_USERNAME: ${{ secrets.ROSE_API_USERNAME }}
+      ROSE_API_PASSWORD: ${{ secrets.ROSE_API_PASSWORD }}
+      HARBOR_LISTEN_ADDRESS: ${{ vars.HARBOR_LISTEN_ADDRESS }}
+      HARBOR_BTRFS_FS: ${{ vars.HARBOR_BTRFS_FS }}
+      HARBOR_BTRFS_MOUNT: ${{ vars.HARBOR_BTRFS_MOUNT }}
+      HARBOR_ADMIN_PASSWORD: ${{ secrets.HARBOR_ADMIN_PASSWORD }}
+      HARBOR_DB_PASSWORD: ${{ secrets.HARBOR_DB_PASSWORD }}
+      HARBOR_REDIS_PASSWORD: ${{ secrets.HARBOR_REDIS_PASSWORD }}
+      HARBOR_AZURE_DNS_CLIENT_ID: ${{ secrets.HARBOR_AZURE_DNS_CLIENT_ID }}
+      HARBOR_AZURE_DNS_CLIENT_SECRET: ${{ secrets.HARBOR_AZURE_DNS_CLIENT_SECRET }}
+      HARBOR_AZURE_DNS_TENANT_ID: ${{ secrets.HARBOR_AZURE_DNS_TENANT_ID }}
+      HARBOR_AZURE_DNS_SUBSCRIPTION_ID: ${{ secrets.HARBOR_AZURE_DNS_SUBSCRIPTION_ID }}
+      HARBOR_AZURE_DNS_RESOURCE_GROUP: ${{ secrets.HARBOR_AZURE_DNS_RESOURCE_GROUP }}
+      ANSIBLE_FORCE_COLOR: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Ansible
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Syntax-check the playbook
+        run: ansible-playbook site.yml --syntax-check
+
+      - name: Check the ROSE without applying
+        run: ansible-playbook site.yml --check --diff
+
+  apply:
+    name: Apply ROSE Harbor
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: acmapp-builder
+    environment: prod
+    defaults:
+      run:
+        shell: bash
+        working-directory: mikrotik/ansible/playbooks/rose-harbor
+    env:
+      ROSE_HOST: ${{ vars.ROSE_HOST }}
+      ROSE_API_USERNAME: ${{ secrets.ROSE_API_USERNAME }}
+      ROSE_API_PASSWORD: ${{ secrets.ROSE_API_PASSWORD }}
+      HARBOR_LISTEN_ADDRESS: ${{ vars.HARBOR_LISTEN_ADDRESS }}
+      HARBOR_BTRFS_FS: ${{ vars.HARBOR_BTRFS_FS }}
+      HARBOR_BTRFS_MOUNT: ${{ vars.HARBOR_BTRFS_MOUNT }}
+      HARBOR_ADMIN_PASSWORD: ${{ secrets.HARBOR_ADMIN_PASSWORD }}
+      HARBOR_DB_PASSWORD: ${{ secrets.HARBOR_DB_PASSWORD }}
+      HARBOR_REDIS_PASSWORD: ${{ secrets.HARBOR_REDIS_PASSWORD }}
+      HARBOR_AZURE_DNS_CLIENT_ID: ${{ secrets.HARBOR_AZURE_DNS_CLIENT_ID }}
+      HARBOR_AZURE_DNS_CLIENT_SECRET: ${{ secrets.HARBOR_AZURE_DNS_CLIENT_SECRET }}
+      HARBOR_AZURE_DNS_TENANT_ID: ${{ secrets.HARBOR_AZURE_DNS_TENANT_ID }}
+      HARBOR_AZURE_DNS_SUBSCRIPTION_ID: ${{ secrets.HARBOR_AZURE_DNS_SUBSCRIPTION_ID }}
+      HARBOR_AZURE_DNS_RESOURCE_GROUP: ${{ secrets.HARBOR_AZURE_DNS_RESOURCE_GROUP }}
+      ANSIBLE_FORCE_COLOR: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Ansible
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Apply the playbook
+        run: ansible-playbook site.yml --diff

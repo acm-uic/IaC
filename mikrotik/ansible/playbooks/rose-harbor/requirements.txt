@@ -1,0 +1,2 @@
+ansible==14.7.0
+librouteros==4.2.2
