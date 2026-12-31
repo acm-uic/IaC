@@ -59,7 +59,7 @@ services:
       - "8080:8080"
     environment:
       HARBOR_HOSTNAME: ${HARBOR_HOSTNAME:-harbor.smoke.test}
-      HARBOR_EXTERNAL_URL: ${HARBOR_EXTERNAL_URL:-http://harbor.smoke.test:8080}
+      HARBOR_EXTERNAL_URL: ${HARBOR_EXTERNAL_URL:-http://127.0.0.1:8080}
       HARBOR_ADMIN_PASSWORD: ${HARBOR_ADMIN_PASSWORD:?set HARBOR_ADMIN_PASSWORD}
       HARBOR_DB_HOST: postgres
       HARBOR_DB_PORT: "5432"

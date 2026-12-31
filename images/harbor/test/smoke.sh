@@ -10,7 +10,9 @@ TEST_DIR=$(cd "$(dirname "$0")" && pwd)
 COMPOSE_FILE="$TEST_DIR/compose.yaml"
 HOSTNAME_HARBOR=${HARBOR_HOSTNAME:-harbor.smoke.test}
 HOST_PORT=${HARBOR_HOST_PORT:-8080}
-REGISTRY="${HOSTNAME_HARBOR}:${HOST_PORT}"
+# Docker already allows HTTP to 127.0.0.0/8. CI runners use Docker-in-Docker,
+# so the job cannot rewrite the daemon's insecure-registries list.
+REGISTRY="127.0.0.1:${HOST_PORT}"
 BASE_URL="http://${REGISTRY}"
 IMAGE_LOCAL=${HARBOR_IMAGE:-harbor-smoke:local}
 ALPINE_IMAGE=${SMOKE_ALPINE_IMAGE:-alpine:3.21}
@@ -86,70 +88,6 @@ wait_healthy() {
     fi
     sleep 3
   done
-}
-
-ensure_hosts() {
-  if ! grep -Eq "[[:space:]]${HOSTNAME_HARBOR}([[:space:]]|$)" /etc/hosts; then
-    if [[ $(id -u) -eq 0 ]]; then
-      printf '127.0.0.1 %s\n' "$HOSTNAME_HARBOR" >> /etc/hosts
-    else
-      printf '127.0.0.1 %s\n' "$HOSTNAME_HARBOR" | sudo tee -a /etc/hosts >/dev/null
-    fi
-  fi
-}
-
-ensure_insecure_registry() {
-  local daemon_json=/etc/docker/daemon.json
-  local current='{}'
-  if [[ $(id -u) -eq 0 ]]; then
-    mkdir -p /etc/docker
-  else
-    sudo mkdir -p /etc/docker
-  fi
-  if [[ -f $daemon_json ]]; then
-    if [[ $(id -u) -eq 0 ]]; then
-      current=$(cat "$daemon_json")
-    else
-      current=$(sudo cat "$daemon_json")
-    fi
-  fi
-  if printf '%s' "$current" | jq -e --arg r "$REGISTRY" '.["insecure-registries"] // [] | index($r)' >/dev/null; then
-    return 0
-  fi
-  if [[ $(id -u) -eq 0 ]]; then
-    printf '%s' "$current" | jq --arg r "$REGISTRY" '
-      .["insecure-registries"] = ((.["insecure-registries"] // []) + [$r] | unique)
-    ' | tee "$daemon_json" >/dev/null
-  else
-    printf '%s' "$current" | jq --arg r "$REGISTRY" '
-      .["insecure-registries"] = ((.["insecure-registries"] // []) + [$r] | unique)
-    ' | sudo tee "$daemon_json" >/dev/null
-  fi
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/null 2>&1; then
-    if [[ $(id -u) -eq 0 ]]; then
-      systemctl restart docker
-    else
-      sudo systemctl restart docker
-    fi
-  else
-    if [[ $(id -u) -eq 0 ]]; then
-      pkill -x dockerd || true
-      sleep 1
-      dockerd >/tmp/dockerd-smoke.log 2>&1 &
-    else
-      sudo pkill -x dockerd || true
-      sleep 1
-      sudo sh -c 'dockerd >/tmp/dockerd-smoke.log 2>&1 &'
-    fi
-  fi
-  local _
-  for _ in $(seq 1 30); do
-    if "${DOCKER[@]}" info >/dev/null 2>&1; then
-      return 0
-    fi
-    sleep 1
-  done
-  fail "docker daemon did not come back after enabling the insecure registry"
 }
 
 json_get() {
@@ -252,9 +190,6 @@ export HARBOR_REDIS_PASSWORD=${HARBOR_REDIS_PASSWORD:-SmokeRedis1}
 
 log "workdir $WORKDIR"
 log "registry $REGISTRY"
-
-ensure_hosts
-ensure_insecure_registry
 
 if ! "${DOCKER[@]}" image inspect "$IMAGE_LOCAL" >/dev/null 2>&1 || [[ ${SMOKE_REBUILD:-0} == 1 ]]; then
   log "building $IMAGE_LOCAL"
