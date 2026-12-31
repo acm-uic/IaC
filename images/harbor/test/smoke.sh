@@ -101,21 +101,46 @@ ensure_hosts() {
 ensure_insecure_registry() {
   local daemon_json=/etc/docker/daemon.json
   local current='{}'
+  if [[ $(id -u) -eq 0 ]]; then
+    mkdir -p /etc/docker
+  else
+    sudo mkdir -p /etc/docker
+  fi
   if [[ -f $daemon_json ]]; then
-    current=$(sudo cat "$daemon_json")
+    if [[ $(id -u) -eq 0 ]]; then
+      current=$(cat "$daemon_json")
+    else
+      current=$(sudo cat "$daemon_json")
+    fi
   fi
   if printf '%s' "$current" | jq -e --arg r "$REGISTRY" '.["insecure-registries"] // [] | index($r)' >/dev/null; then
     return 0
   fi
-  printf '%s' "$current" | jq --arg r "$REGISTRY" '
-    .["insecure-registries"] = ((.["insecure-registries"] // []) + [$r] | unique)
-  ' | sudo tee "$daemon_json" >/dev/null
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/null 2>&1; then
-    sudo systemctl restart docker
+  if [[ $(id -u) -eq 0 ]]; then
+    printf '%s' "$current" | jq --arg r "$REGISTRY" '
+      .["insecure-registries"] = ((.["insecure-registries"] // []) + [$r] | unique)
+    ' | tee "$daemon_json" >/dev/null
   else
-    sudo pkill -x dockerd || true
-    sleep 1
-    sudo sh -c 'dockerd >/tmp/dockerd-smoke.log 2>&1 &'
+    printf '%s' "$current" | jq --arg r "$REGISTRY" '
+      .["insecure-registries"] = ((.["insecure-registries"] // []) + [$r] | unique)
+    ' | sudo tee "$daemon_json" >/dev/null
+  fi
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/null 2>&1; then
+    if [[ $(id -u) -eq 0 ]]; then
+      systemctl restart docker
+    else
+      sudo systemctl restart docker
+    fi
+  else
+    if [[ $(id -u) -eq 0 ]]; then
+      pkill -x dockerd || true
+      sleep 1
+      dockerd >/tmp/dockerd-smoke.log 2>&1 &
+    else
+      sudo pkill -x dockerd || true
+      sleep 1
+      sudo sh -c 'dockerd >/tmp/dockerd-smoke.log 2>&1 &'
+    fi
   fi
   local _
   for _ in $(seq 1 30); do
