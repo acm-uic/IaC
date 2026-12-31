@@ -177,6 +177,9 @@ need python3
 need openssl
 need sha256sum
 "${DOCKER[@]}" info >/dev/null
+if ! "${DOCKER[@]}" compose version >/dev/null 2>&1; then
+  fail "docker compose plugin is required"
+fi
 
 mkdir -p "$WORKDIR"
 trap cleanup EXIT

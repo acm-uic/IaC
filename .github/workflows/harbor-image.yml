@@ -43,6 +43,37 @@ jobs:
           push: false
           tags: harbor-smoke:local
 
+      - name: Ensure Docker Compose
+        run: |
+          set -euo pipefail
+          if docker compose version >/dev/null 2>&1; then
+            docker compose version
+            exit 0
+          fi
+          arch=$(uname -m)
+          case "$arch" in
+            x86_64)
+              asset=docker-compose-linux-x86_64
+              sha=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+              ;;
+            aarch64|arm64)
+              asset=docker-compose-linux-aarch64
+              sha=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+              ;;
+            *)
+              echo "unsupported architecture: $arch" >&2
+              exit 1
+              ;;
+          esac
+          plugin_dir=/usr/local/lib/docker/cli-plugins
+          curl -fsSL -o /tmp/docker-compose \
+            "https://github.com/docker/compose/releases/download/v5.8.1/${asset}"
+          echo "${sha}  /tmp/docker-compose" | sha256sum -c -
+          sudo mkdir -p "$plugin_dir"
+          sudo install -m 0755 /tmp/docker-compose "$plugin_dir/docker-compose"
+          docker compose version
+          sudo -E docker compose version
+
       - name: Run smoke test
         env:
           HARBOR_IMAGE: harbor-smoke:local
