@@ -9,9 +9,13 @@ terraform {
       source  = "hashicorp/azuread"
       version = "3.0.2"
     }
-    azapi = {
-      source  = "Azure/azapi"
-      version = "2.14.0"
+    http = {
+      source  = "hashicorp/http"
+      version = "3.6.3"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = "0.14.2"
     }
   }
 }
@@ -23,9 +27,4 @@ provider "azurerm" {
 
 provider "azuread" {
   # Configuration options
-}
-
-provider "azapi" {
-  # AzureRM already handles resource provider registration for this subscription.
-  skip_provider_registration = true
 }
