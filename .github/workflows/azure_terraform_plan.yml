@@ -31,7 +31,13 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
+    # Share one queue per prod state with apply and manual lock inspection.
+    concurrency:
+      group: azure-terraform-${{ matrix.stack }}-prod
+      cancel-in-progress: false
+      queue: max
     strategy:
+      fail-fast: false
       matrix:
         stack:
           - acm-general

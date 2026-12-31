@@ -1,0 +1,66 @@
+name: Azure Terraform lock recovery (read-only)
+
+# See .github/azure-terraform-recovery.md before dispatching. Inputs are public.
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Azure prod stack
+        required: true
+        type: choice
+        options: [acm-general, sysadmin-demo]
+      owner_job_id:
+        description: Numeric Actions job ID of the original writer
+        required: true
+        type: string
+      fingerprint:
+        description: SHA-256 from the runbook (never enter raw lock details)
+        required: true
+        type: string
+      confirm:
+        description: I verified the owner stopped, froze writers and authorize inspection only
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  inspect:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'acm-uic/IaC' &&
+      github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == '1' &&
+      inputs.confirm && (inputs.stack == 'acm-general' || inputs.stack == 'sysadmin-demo')
+    environment: azure-terraform-recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    concurrency:
+      group: azure-terraform-${{ inputs.stack }}-prod
+      cancel-in-progress: false
+      queue: max
+    env:
+      STACK: ${{ inputs.stack }}
+      OWNER_JOB_ID: ${{ inputs.owner_job_id }}
+      FINGERPRINT: ${{ inputs.fingerprint }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Require a separate reviewer and current main before login
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/azure_terraform_lock.py authorize
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_LOCK_READER_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_AD_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Recheck the writer and lease without retrieving state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/azure_terraform_lock.py inspect
