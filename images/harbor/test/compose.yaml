@@ -1,0 +1,96 @@
+# Three-container smoke stack: combined Harbor, PostgreSQL 18, and Valkey 9.
+# Credentials come from the environment. smoke.sh generates them for a local run.
+
+name: harbor-smoke
+
+services:
+  postgres:
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_DB: registry
+      POSTGRES_USER: harbor
+      POSTGRES_PASSWORD: ${HARBOR_DB_PASSWORD:?set HARBOR_DB_PASSWORD}
+    command: ["postgres", "-c", "max_connections=1024"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    shm_size: 1gb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harbor -d registry"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - harbor
+
+  valkey:
+    image: valkey/valkey:9.0.9@sha256:81b77c3a752eb99f0f7dcf8a3d02597417746bda602a8ecf07d0f156c956b1fa
+    environment:
+      VALKEY_PASSWORD: ${HARBOR_REDIS_PASSWORD:?set HARBOR_REDIS_PASSWORD}
+    command:
+      [
+        "valkey-server",
+        "--requirepass",
+        "${HARBOR_REDIS_PASSWORD:?set HARBOR_REDIS_PASSWORD}",
+        "--appendonly",
+        "yes",
+      ]
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "valkey-cli -a \"$${VALKEY_PASSWORD}\" --no-auth-warning ping | grep -q PONG",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    networks:
+      - harbor
+
+  harbor:
+    image: ${HARBOR_IMAGE:-harbor-smoke:local}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      HARBOR_HOSTNAME: ${HARBOR_HOSTNAME:-harbor.smoke.test}
+      HARBOR_EXTERNAL_URL: ${HARBOR_EXTERNAL_URL:-http://harbor.smoke.test:8080}
+      HARBOR_ADMIN_PASSWORD: ${HARBOR_ADMIN_PASSWORD:?set HARBOR_ADMIN_PASSWORD}
+      HARBOR_DB_HOST: postgres
+      HARBOR_DB_PORT: "5432"
+      HARBOR_DB_NAME: registry
+      HARBOR_DB_USERNAME: harbor
+      HARBOR_DB_PASSWORD: ${HARBOR_DB_PASSWORD:?set HARBOR_DB_PASSWORD}
+      HARBOR_DB_SSLMODE: disable
+      HARBOR_REDIS_HOST: valkey
+      HARBOR_REDIS_PASSWORD: ${HARBOR_REDIS_PASSWORD:?set HARBOR_REDIS_PASSWORD}
+    volumes:
+      - harbor-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl --fail -s http://127.0.0.1:8080/api/v2.0/health | grep -q healthy",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    networks:
+      - harbor
+
+networks:
+  harbor:
+
+volumes:
+  postgres-data:
+    name: harbor-smoke-postgres
+  valkey-data:
+    name: harbor-smoke-valkey
+  harbor-data:
+    name: harbor-smoke-harbor

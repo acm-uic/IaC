@@ -51,6 +51,9 @@ COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 COPY --from=trivy /home/scanner/bin/scanner-trivy /home/scanner/bin/scanner-trivy
 COPY --from=prepare /usr/src/app /usr/src/app
 COPY --from=prepare /usr/bin/htpasswd /usr/bin/htpasswd
+# htpasswd from the prepare image needs apr and apr-util; the core image does not ship them.
+COPY --from=prepare /usr/lib/libapr-1.so.0 /usr/lib/libapr-1.so.0.7.5 /usr/lib/
+COPY --from=prepare /usr/lib/libaprutil-1.so.0 /usr/lib/libaprutil-1.so.0.6.5 /usr/lib/
 
 # s6-overlay release tarballs, verified by the upstream SHA-256 digests.
 RUN set -eux; \

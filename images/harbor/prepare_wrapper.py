@@ -222,11 +222,15 @@ def rewrite_configs() -> None:
 
     replace_required(nginx_conf, "server core:8080;", f"server 127.0.0.1:{CORE_PORT};")
     replace_required(nginx_conf, "server portal:8080;", f"server 127.0.0.1:{PORTAL_PORT};")
+    if "user nginx;" not in nginx_conf.read_text(encoding="utf-8"):
+        nginx_conf.write_text("user nginx;\n" + nginx_conf.read_text(encoding="utf-8"), encoding="utf-8")
     replace_required(nginx_conf, "pid /tmp/nginx.pid;", "pid /tmp/harbor-proxy.pid;")
     replace_required(nginx_conf, "client_body_temp_path /tmp/client_body_temp;", "client_body_temp_path /tmp/proxy_client_body_temp;")
     replace_required(nginx_conf, "proxy_temp_path /tmp/proxy_temp;", "proxy_temp_path /tmp/proxy_proxy_temp;")
 
     replace_required(portal_conf, "listen 8080;", f"listen 127.0.0.1:{PORTAL_PORT};")
+    if "user nginx;" not in portal_conf.read_text(encoding="utf-8"):
+        portal_conf.write_text("user nginx;\n" + portal_conf.read_text(encoding="utf-8"), encoding="utf-8")
     replace_required(portal_conf, "pid /tmp/nginx.pid;", "pid /tmp/harbor-portal.pid;")
     replace_required(portal_conf, "client_body_temp_path /tmp/client_body_temp;", "client_body_temp_path /tmp/portal_client_body_temp;")
     replace_required(portal_conf, "proxy_temp_path /tmp/proxy_temp;", "proxy_temp_path /tmp/portal_proxy_temp;")
@@ -313,6 +317,19 @@ def install_runtime_paths() -> None:
     shutil.copytree(CONFIG_DIR / "nginx", proxy_dir)
     portal_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(CONFIG_DIR / "portal" / "nginx.conf", portal_dir / "nginx.conf")
+    # copytree/copy2 keep mode 0640 from prepare, but the copies are owned by root.
+    # nginx runs as UID 10000 and must be able to read them.
+    for tree in (proxy_dir, portal_dir):
+        for dirpath, dirnames, filenames in os.walk(tree):
+            os.chown(dirpath, 10000, 10000)
+            os.chmod(dirpath, 0o755)
+            for name in dirnames + filenames:
+                path = Path(dirpath) / name
+                os.chown(path, 10000, 10000)
+                if path.is_dir():
+                    os.chmod(path, 0o755)
+                else:
+                    os.chmod(path, 0o644)
 
     if (DATA_DIR / "secret" / "cert").is_dir():
         cert_link = Path("/etc/cert")
@@ -332,6 +349,11 @@ def main() -> int:
     write_harbor_yml()
     print("running Harbor prepare with external_database and external_redis", flush=True)
     subprocess.run(PREPARE, check=True, cwd="/usr/src/app")
+    passwd = CONFIG_DIR / "registry" / "passwd"
+    if not passwd.is_file():
+        raise SystemExit("Harbor prepare did not create /config/registry/passwd")
+    os.chown(passwd, 10000, 10000)
+    os.chmod(passwd, 0o640)
     rewrite_configs()
     install_runtime_paths()
     print("Harbor configuration rewritten for the combined image", flush=True)
