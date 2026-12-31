@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /images/harbor
+    schedule:
+      interval: weekly
+    groups:
+      harbor:
+        patterns:
+          - "goharbor/*"
+
+  - package-ecosystem: docker-compose
+    directory: /images/harbor/test
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major
