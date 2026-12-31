@@ -1,0 +1,8 @@
+**
+**/__pycache__/
+!Dockerfile
+!prepare_wrapper.py
+!wait_deps.py
+!run_service.py
+!rootfs/
+!rootfs/**
