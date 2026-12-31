@@ -27,11 +27,15 @@ USER root
 
 # nginx and Python come from the same Photon 5 packages Harbor's own images use.
 # xz unpacks s6-overlay. shadow supplies user tools for the nginx and scanner accounts.
-RUN tdnf install -y nginx python3 python3-PyYAML python3-jinja2 python3-click xz shadow \
+# Official Harbor images all use UID 10000. Combined image keeps that UID for
+# harbor, nginx, and scanner so /data ownership stays consistent.
+RUN tdnf install -y nginx python3 python3-PyYAML python3-jinja2 python3-click python3-packaging xz shadow \
  && tdnf clean all \
- && (id nginx >/dev/null 2>&1 || useradd --no-log-init -r -m -d /home/nginx -s /bin/bash nginx) \
- && usermod -u 10000 -g harbor -d /home/nginx -s /bin/bash nginx \
- && (id scanner >/dev/null 2>&1 || useradd --no-log-init -m -r -g harbor -u 10000 scanner) \
+ && (id nginx >/dev/null 2>&1 || useradd --no-log-init -o -r -u 10000 -g harbor -m -d /home/nginx -s /bin/bash nginx) \
+ && usermod -o -u 10000 -g harbor -d /home/nginx -s /bin/bash nginx \
+ && mkdir -p /home/nginx \
+ && chown nginx:harbor /home/nginx \
+ && (id scanner >/dev/null 2>&1 || useradd --no-log-init -o -m -r -g harbor -u 10000 -s /bin/bash scanner) \
  && ln -sf /dev/stdout /var/log/nginx/access.log \
  && ln -sf /dev/stderr /var/log/nginx/error.log \
  && mkdir -p /etc/registry /etc/core /etc/jobservice /etc/registryctl \
