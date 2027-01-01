@@ -1,0 +1,41 @@
+# jetstack/trust-manager v0.26.0, release and namespace trust-manager
+app:
+  # The chart grants Secret read access here. Keep it separate from both
+  # cert-manager's signing credentials and the trust-manager webhook TLS key.
+  trust:
+    namespace: umapyoi-trust
+  targetNamespaces: [pki-canary, pki-client]
+defaultPackage:
+  enabled: false
+secretTargets:
+  enabled: false
+filterNonCACerts:
+  enabled: true
+filterExpiredCertificates:
+  enabled: true
+
+# Cluster-scoped Bundle events land in default. Keep that namespace out of
+# targetNamespaces, which would also grant ConfigMap write access there.
+extraObjects:
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: trust-manager-bundle-events
+      namespace: default
+    rules:
+      - apiGroups: ["events.k8s.io"]
+        resources: ["events"]
+        verbs: ["create", "patch"]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: trust-manager-bundle-events
+      namespace: default
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: trust-manager-bundle-events
+    subjects:
+      - kind: ServiceAccount
+        name: trust-manager
+        namespace: trust-manager

@@ -1,0 +1,25 @@
+# Block the separate Kubernetes signer API even if cert-manager's experimental
+# CertificateSigningRequest controllers are enabled later.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: internal-ca-csrs.umapyoi.acmuic.org
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificatesigningrequests", "certificatesigningrequests/approval"]
+  validations:
+    - expression: object.spec.signerName != 'clusterissuers.cert-manager.io/umapyoi-internal-ca'
+      message: The internal CA does not accept Kubernetes CSRs.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: internal-ca-csrs.umapyoi.acmuic.org
+spec:
+  policyName: internal-ca-csrs.umapyoi.acmuic.org
+  validationActions: [Deny]

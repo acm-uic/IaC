@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: echo
+  namespace: pki-canary
+spec:
+  secretName: echo-tls
+  issuerRef:
+    name: umapyoi-internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+  dnsNames: [echo.pki-canary.svc.cluster.local]
+  duration: 720h
+  renewBefore: 240h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]

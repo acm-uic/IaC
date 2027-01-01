@@ -1,0 +1,8 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: umapyoi-internal-ca
+spec:
+  ca:
+    # Provision the intermediate in cert-manager only after verifying admission.
+    secretName: umapyoi-internal-signer-v1

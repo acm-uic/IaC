@@ -1,0 +1,19 @@
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: umapyoi-internal-trust
+spec:
+  sources:
+    - configMap:
+        name: umapyoi-internal-roots
+        key: roots.pem
+  target:
+    configMap:
+      key: roots.pem
+    namespaceSelector:
+      matchLabels:
+        umapyoi.acmuic.org/internal-trust: "true"
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [pki-canary, pki-client]

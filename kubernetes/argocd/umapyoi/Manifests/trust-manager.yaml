@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trust-manager
+  namespace: argocd
+spec:
+  project: infra
+  sources:
+    - repoURL: https://charts.jetstack.io
+      chart: trust-manager
+      targetRevision: v0.26.0
+      helm:
+        valueFiles:
+          - $values/kubernetes/argocd/umapyoi/internal-pki/trust-manager-values.yaml
+    - repoURL: git@github.com:acm-uic/IaC.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: trust-manager
+  # Manual sync after preparing the trust source and target namespaces.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+      - FailOnSharedResource=true

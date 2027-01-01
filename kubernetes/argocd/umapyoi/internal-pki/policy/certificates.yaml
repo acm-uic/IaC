@@ -1,0 +1,54 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: internal-ca-certificates.umapyoi.acmuic.org
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificates"]
+  matchConditions:
+    # Reserve this name even if the issuer group or kind is omitted.
+    - name: internal-ca
+      expression: object.spec.issuerRef.name == 'umapyoi-internal-ca'
+  variables:
+    - name: cert
+      expression: object.spec
+  validations:
+    - expression: >-
+        has(variables.cert.issuerRef.kind) && variables.cert.issuerRef.kind == 'ClusterIssuer' &&
+        (!has(variables.cert.issuerRef.group) || variables.cert.issuerRef.group == 'cert-manager.io')
+      message: Use the cert-manager.io internal ClusterIssuer.
+    # Extend with reviewed (namespace, service FQDN) pairs, never separate lists.
+    - expression: >-
+        request.namespace == 'pki-canary' &&
+        has(variables.cert.dnsNames) &&
+        variables.cert.dnsNames == ['echo.pki-canary.svc.cluster.local']
+      message: The internal CA requires an exact service DNS name allowed in this namespace.
+    - expression: >-
+        !has(variables.cert.commonName) && !has(variables.cert.subject) &&
+        !has(variables.cert.literalSubject) && !has(variables.cert.otherNames) &&
+        !has(variables.cert.ipAddresses) && !has(variables.cert.uris) &&
+        !has(variables.cert.emailAddresses) && !has(variables.cert.nameConstraints)
+      message: Only a DNS SAN is allowed.
+    - expression: >-
+        (!has(variables.cert.isCA) || !variables.cert.isCA) &&
+        has(variables.cert.usages) &&
+        variables.cert.usages == ['digital signature', 'server auth']
+      message: Only server leaves with digital signature and server auth in that order are allowed.
+    - expression: >-
+        has(variables.cert.duration) && duration(variables.cert.duration) <= duration('720h') &&
+        has(variables.cert.privateKey) && has(variables.cert.privateKey.rotationPolicy) &&
+        variables.cert.privateKey.rotationPolicy == 'Always'
+      message: Set a lifetime of at most 30 days and rotate the private key on every issuance.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: internal-ca-certificates.umapyoi.acmuic.org
+spec:
+  policyName: internal-ca-certificates.umapyoi.acmuic.org
+  validationActions: [Deny]
