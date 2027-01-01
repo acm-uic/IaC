@@ -1,0 +1,62 @@
+---
+# Non-secret settings for Harbor on the ROSE Data Server.
+# Secrets come from the environment; see README.md.
+
+routeros_hostname: "{{ lookup('ansible.builtin.env', 'ROSE_HOST') }}"
+routeros_username: "{{ lookup('ansible.builtin.env', 'ROSE_API_USERNAME') }}"
+routeros_password: "{{ lookup('ansible.builtin.env', 'ROSE_API_PASSWORD') }}"
+routeros_tls: true
+routeros_validate_certs: true
+routeros_port: 8729
+
+harbor_hostname: harbor.acmuic.org
+harbor_external_url: "https://{{ harbor_hostname }}"
+# Public or LAN address that receives TCP 80 and 443. Leave empty until the
+# operator supplies the free address for Harbor.
+harbor_listen_address: "{{ lookup('ansible.builtin.env', 'HARBOR_LISTEN_ADDRESS') }}"
+
+# Btrfs filesystem label and mount name on the ROSE. Set these after the RAID
+# array is formatted. Example mount names follow RouterOS defaults such as
+# disk1-fs; confirm on the device before the first apply.
+harbor_btrfs_fs: "{{ lookup('ansible.builtin.env', 'HARBOR_BTRFS_FS') }}"
+harbor_btrfs_mount: "{{ lookup('ansible.builtin.env', 'HARBOR_BTRFS_MOUNT') }}"
+harbor_data_subvolume: harbor-data
+harbor_snapshot_prefix: harbor-snapshots
+
+# Combined Harbor image. The publish workflow is a later change; pin the tag
+# here when that image exists. PostgreSQL and Valkey stay on stock images.
+harbor_image: ghcr.io/acm-uic/harbor:v2.16.0
+postgres_image: docker.io/library/postgres:18.7
+valkey_image: docker.io/valkey/valkey:9.0.9
+
+harbor_bridge_name: harbor
+harbor_bridge_address: 172.31.80.1/24
+harbor_bridge_network: 172.31.80.0/24
+harbor_container_address: 172.31.80.2/24
+postgres_container_address: 172.31.80.3/24
+valkey_container_address: 172.31.80.4/24
+harbor_container_ip: 172.31.80.2
+postgres_container_ip: 172.31.80.3
+valkey_container_ip: 172.31.80.4
+
+harbor_http_port: 8080
+harbor_https_port: 8443
+postgres_stop_time: 60s
+postgres_shm_size: 1G
+postgres_max_connections: 1024
+
+harbor_admin_password: "{{ lookup('ansible.builtin.env', 'HARBOR_ADMIN_PASSWORD') }}"
+harbor_db_password: "{{ lookup('ansible.builtin.env', 'HARBOR_DB_PASSWORD') }}"
+harbor_redis_password: "{{ lookup('ansible.builtin.env', 'HARBOR_REDIS_PASSWORD') }}"
+harbor_azure_dns_client_id: "{{ lookup('ansible.builtin.env', 'HARBOR_AZURE_DNS_CLIENT_ID') }}"
+harbor_azure_dns_client_secret: "{{ lookup('ansible.builtin.env', 'HARBOR_AZURE_DNS_CLIENT_SECRET') }}"
+harbor_azure_dns_tenant_id: "{{ lookup('ansible.builtin.env', 'HARBOR_AZURE_DNS_TENANT_ID') }}"
+harbor_azure_dns_subscription_id: "{{ lookup('ansible.builtin.env', 'HARBOR_AZURE_DNS_SUBSCRIPTION_ID') }}"
+harbor_azure_dns_resource_group: "{{ lookup('ansible.builtin.env', 'HARBOR_AZURE_DNS_RESOURCE_GROUP') }}"
+harbor_azure_dns_zone_name: acmuic.org
+
+# Present only after the Harbor OpenTofu task lands the certificate.
+harbor_ad_ca_src: "{{ playbook_dir }}/../../../terraform/stacks/harbor/certs/ad-ca.crt"
+harbor_ad_ca_dst: /etc/harbor/ssl/ad-ca/ca.crt
+
+rose_harbor_comment: rose-harbor

@@ -1,0 +1,461 @@
+---
+# Deploy Harbor, PostgreSQL, and Valkey as three plain RouterOS /container
+# entries. Do not convert this stack to /app: changing app YAML deletes data.
+- name: Harbor on the ROSE Data Server
+  hosts: rose
+  gather_facts: false
+  vars:
+    routeros_api: &routeros_api
+      hostname: "{{ routeros_hostname }}"
+      username: "{{ routeros_username }}"
+      password: "{{ routeros_password }}"
+      tls: "{{ routeros_tls }}"
+      validate_certs: "{{ routeros_validate_certs }}"
+      port: "{{ routeros_port }}"
+      encoding: utf-8
+    harbor_data_root: "{{ harbor_btrfs_mount }}/{{ harbor_data_subvolume }}"
+    harbor_secrets_dir: "{{ harbor_data_root }}/secrets"
+    harbor_backup_dir: "{{ harbor_data_root }}/backups"
+    postgres_major: "{{ postgres_image.split(':')[-1].split('.')[0] }}"
+  module_defaults:
+    group/community.routeros.api:
+      <<: *routeros_api
+
+  tasks:
+    - name: Require connection settings, addresses, and secrets
+      ansible.builtin.assert:
+        that:
+          - routeros_hostname | length > 0
+          - routeros_username | length > 0
+          - routeros_password | length > 0
+          - harbor_listen_address | length > 0
+          - harbor_btrfs_fs | length > 0
+          - harbor_btrfs_mount | length > 0
+          - harbor_admin_password | length > 0
+          - harbor_db_password | length > 0
+          - harbor_redis_password | length > 0
+          - harbor_azure_dns_client_id | length > 0
+          - harbor_azure_dns_client_secret | length > 0
+          - harbor_azure_dns_tenant_id | length > 0
+          - harbor_azure_dns_subscription_id | length > 0
+          - harbor_azure_dns_resource_group | length > 0
+        fail_msg: >-
+          Set ROSE_HOST, ROSE_API_USERNAME, ROSE_API_PASSWORD,
+          HARBOR_LISTEN_ADDRESS, HARBOR_BTRFS_FS, HARBOR_BTRFS_MOUNT,
+          HARBOR_ADMIN_PASSWORD, HARBOR_DB_PASSWORD, HARBOR_REDIS_PASSWORD,
+          and the HARBOR_AZURE_DNS_* values before running this playbook.
+      no_log: true
+
+    - name: Read current Harbor containers
+      community.routeros.api_info:
+        <<: *routeros_api
+        path: container
+      register: rose_harbor_containers
+
+    - name: Record the running container set
+      ansible.builtin.set_fact:
+        rose_harbor_existing: "{{ rose_harbor_containers.result | selectattr('name', 'defined') | selectattr('name', 'in', ['harbor', 'harbor-postgres', 'harbor-valkey']) | list }}"
+        rose_harbor_postgres_current: "{{ (rose_harbor_containers.result | selectattr('name', 'equalto', 'harbor-postgres') | list | first | default({})).get('remote-image', '') }}"
+        rose_harbor_images_changed: false
+
+    - name: Detect image tag changes
+      ansible.builtin.set_fact:
+        rose_harbor_images_changed: true
+      when:
+        - rose_harbor_existing | length > 0
+        - >-
+          (rose_harbor_existing | selectattr('name', 'equalto', 'harbor') | map(attribute='remote-image') | first | default('')) != harbor_image
+          or (rose_harbor_existing | selectattr('name', 'equalto', 'harbor-postgres') | map(attribute='remote-image') | first | default('')) != postgres_image
+          or (rose_harbor_existing | selectattr('name', 'equalto', 'harbor-valkey') | map(attribute='remote-image') | first | default('')) != valkey_image
+
+    - name: Refuse a PostgreSQL major upgrade in the normal play
+      ansible.builtin.fail:
+        msg: >-
+          PostgreSQL image {{ postgres_image }} changes major version from
+          {{ rose_harbor_postgres_current }}. Follow the dump and restore
+          procedure in README.md instead of a normal tag bump.
+      when:
+        - rose_harbor_postgres_current | length > 0
+        - rose_harbor_postgres_current.split(':')[-1].split('.')[0] != postgres_major
+
+    - name: Stop Harbor, dump PostgreSQL, stop databases, and snapshot before an upgrade
+      when:
+        - not ansible_check_mode
+        - rose_harbor_images_changed | bool
+      block:
+        - name: Stop Harbor before the upgrade snapshot
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: stop harbor
+
+        - name: Dump PostgreSQL onto the shared data subvolume
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: >-
+              shell harbor-postgres
+              cmd="pg_dump -U harbor -d registry -Fc -f /backups/pre-upgrade.dump"
+              no-sh
+
+        - name: Stop Valkey
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: stop harbor-valkey
+
+        - name: Stop PostgreSQL
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: stop harbor-postgres
+
+        - name: Snapshot the shared Harbor data subvolume
+          community.routeros.api_modify:
+            <<: *routeros_api
+            path: disk btrfs subvolume
+            data:
+              - fs: "{{ harbor_btrfs_fs }}"
+                name: "{{ harbor_snapshot_prefix }}/pre-upgrade-{{ lookup('ansible.builtin.pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
+                parent: "{{ harbor_data_subvolume }}"
+                read-only: true
+
+    - name: Create the Harbor data subvolume when it is missing
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: disk btrfs subvolume
+        data:
+          - fs: "{{ harbor_btrfs_fs }}"
+            name: "{{ harbor_data_subvolume }}"
+            mount: true
+            mountpoint: "{{ harbor_data_subvolume }}"
+
+    - name: Ensure the Harbor data directories exist
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: file
+        data:
+          - name: "{{ harbor_data_root }}/harbor"
+            type: directory
+          - name: "{{ harbor_data_root }}/postgres"
+            type: directory
+          - name: "{{ harbor_data_root }}/valkey"
+            type: directory
+          - name: "{{ harbor_secrets_dir }}"
+            type: directory
+          - name: "{{ harbor_backup_dir }}"
+            type: directory
+          - name: "{{ harbor_data_root }}/ad-ca"
+            type: directory
+          - name: "{{ harbor_btrfs_mount }}/container-tmp"
+            type: directory
+          - name: "{{ harbor_btrfs_mount }}/container-layers"
+            type: directory
+          - name: "{{ harbor_btrfs_mount }}/containers"
+            type: directory
+
+    - name: Write Harbor secret files
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: file
+        handle_write_only: always_update
+        data:
+          - name: "{{ harbor_secrets_dir }}/harbor-admin-password"
+            contents: "{{ harbor_admin_password }}"
+          - name: "{{ harbor_secrets_dir }}/harbor-db-password"
+            contents: "{{ harbor_db_password }}"
+          - name: "{{ harbor_secrets_dir }}/postgres-password"
+            contents: "{{ harbor_db_password }}"
+          - name: "{{ harbor_secrets_dir }}/valkey-password"
+            contents: "{{ harbor_redis_password }}"
+          - name: "{{ harbor_secrets_dir }}/valkey.conf"
+            contents: |
+              dir /data
+              appendonly yes
+              requirepass {{ harbor_redis_password }}
+          - name: "{{ harbor_secrets_dir }}/azure-dns.json"
+            contents: "{{ harbor_azure_dns_json }}"
+      vars:
+        harbor_azure_dns_json: "{{ {
+            'AZURE_CLIENT_ID': harbor_azure_dns_client_id,
+            'AZURE_CLIENT_SECRET': harbor_azure_dns_client_secret,
+            'AZURE_TENANT_ID': harbor_azure_dns_tenant_id,
+            'AZURE_SUBSCRIPTION_ID': harbor_azure_dns_subscription_id,
+            'AZURE_RESOURCE_GROUP': harbor_azure_dns_resource_group,
+            'AZURE_ZONE_NAME': harbor_azure_dns_zone_name
+          } | to_nice_json }}"
+      no_log: true
+
+    - name: Check whether the AD CA certificate is in this checkout
+      ansible.builtin.stat:
+        path: "{{ harbor_ad_ca_src }}"
+      register: harbor_ad_ca_file
+      delegate_to: localhost
+
+    - name: Upload the AD CA certificate when the file is present
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: file
+        handle_write_only: always_update
+        data:
+          - name: "{{ harbor_data_root }}/ad-ca/ca.crt"
+            contents: "{{ lookup('ansible.builtin.file', harbor_ad_ca_src) }}"
+      when: harbor_ad_ca_file.stat.exists
+
+    - name: Point container extraction at the Btrfs disk
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: container config
+        data:
+          - tmpdir: "{{ harbor_btrfs_mount }}/container-tmp"
+            layer-dir: "{{ harbor_btrfs_mount }}/container-layers"
+
+    - name: Create the Harbor bridge, veths, and addresses
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: "{{ item.path }}"
+        data: "{{ item.data }}"
+      loop:
+        - path: interface bridge
+          data:
+            - name: "{{ harbor_bridge_name }}"
+              comment: "{{ rose_harbor_comment }}"
+        - path: interface veth
+          data:
+            - name: veth-harbor
+              address: "{{ harbor_container_address }}"
+              gateway: "{{ harbor_bridge_address.split('/')[0] }}"
+              comment: "{{ rose_harbor_comment }}"
+            - name: veth-harbor-postgres
+              address: "{{ postgres_container_address }}"
+              gateway: "{{ harbor_bridge_address.split('/')[0] }}"
+              comment: "{{ rose_harbor_comment }}"
+            - name: veth-harbor-valkey
+              address: "{{ valkey_container_address }}"
+              gateway: "{{ harbor_bridge_address.split('/')[0] }}"
+              comment: "{{ rose_harbor_comment }}"
+        - path: interface bridge port
+          data:
+            - bridge: "{{ harbor_bridge_name }}"
+              interface: veth-harbor
+              comment: "{{ rose_harbor_comment }}"
+            - bridge: "{{ harbor_bridge_name }}"
+              interface: veth-harbor-postgres
+              comment: "{{ rose_harbor_comment }}"
+            - bridge: "{{ harbor_bridge_name }}"
+              interface: veth-harbor-valkey
+              comment: "{{ rose_harbor_comment }}"
+        - path: ip address
+          data:
+            - address: "{{ harbor_bridge_address }}"
+              interface: "{{ harbor_bridge_name }}"
+              comment: "{{ rose_harbor_comment }}"
+
+    - name: Create Harbor mount lists
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: container mounts
+        data: "{{ rose_harbor_mounts }}"
+      vars:
+        rose_harbor_mounts: >-
+          {{
+            [
+              {'list': 'harbor-postgres', 'src': harbor_data_root ~ '/postgres', 'dst': '/var/lib/postgresql', 'mode': 'rw'},
+              {'list': 'harbor-postgres', 'src': harbor_secrets_dir, 'dst': '/run/secrets', 'mode': 'ro'},
+              {'list': 'harbor-postgres', 'src': harbor_backup_dir, 'dst': '/backups', 'mode': 'rw'},
+              {'list': 'harbor-valkey', 'src': harbor_data_root ~ '/valkey', 'dst': '/data', 'mode': 'rw'},
+              {'list': 'harbor-valkey', 'src': harbor_secrets_dir, 'dst': '/run/secrets', 'mode': 'ro'},
+              {'list': 'harbor', 'src': harbor_data_root ~ '/harbor', 'dst': '/data', 'mode': 'rw'},
+              {'list': 'harbor', 'src': harbor_secrets_dir, 'dst': '/run/secrets', 'mode': 'ro'}
+            ]
+            + (
+              [{'list': 'harbor', 'src': harbor_data_root ~ '/ad-ca', 'dst': '/etc/harbor/ssl/ad-ca', 'mode': 'ro'}]
+              if harbor_ad_ca_file.stat.exists else []
+            )
+          }}
+
+    - name: Create Harbor environment lists without passwords
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: container envs
+        data:
+          - list: harbor-postgres
+            key: POSTGRES_DB
+            value: registry
+          - list: harbor-postgres
+            key: POSTGRES_USER
+            value: harbor
+          - list: harbor-postgres
+            key: POSTGRES_PASSWORD_FILE
+            value: /run/secrets/postgres-password
+          - list: harbor
+            key: HARBOR_HOSTNAME
+            value: "{{ harbor_hostname }}"
+          - list: harbor
+            key: HARBOR_EXTERNAL_URL
+            value: "{{ harbor_external_url }}"
+          - list: harbor
+            key: HARBOR_HTTP_PORT
+            value: "{{ harbor_http_port | string }}"
+          - list: harbor
+            key: HARBOR_HTTPS_PORT
+            value: "{{ harbor_https_port | string }}"
+          - list: harbor
+            key: HARBOR_ADMIN_PASSWORD_FILE
+            value: /run/secrets/harbor-admin-password
+          - list: harbor
+            key: HARBOR_DB_HOST
+            value: "{{ postgres_container_ip }}"
+          - list: harbor
+            key: HARBOR_DB_PORT
+            value: "5432"
+          - list: harbor
+            key: HARBOR_DB_NAME
+            value: registry
+          - list: harbor
+            key: HARBOR_DB_USERNAME
+            value: harbor
+          - list: harbor
+            key: HARBOR_DB_PASSWORD_FILE
+            value: /run/secrets/harbor-db-password
+          - list: harbor
+            key: HARBOR_DB_SSLMODE
+            value: disable
+          - list: harbor
+            key: HARBOR_REDIS_HOST
+            value: "{{ valkey_container_ip }}"
+          - list: harbor
+            key: HARBOR_REDIS_PASSWORD_FILE
+            value: /run/secrets/valkey-password
+          - list: harbor
+            key: HARBOR_AZURE_DNS_FILE
+            value: /run/secrets/azure-dns.json
+
+    - name: Create the three Harbor containers
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: container
+        data:
+          - name: harbor-postgres
+            remote-image: "{{ postgres_image }}"
+            interface: veth-harbor-postgres
+            root-dir: "{{ harbor_btrfs_mount }}/containers/harbor-postgres"
+            mountlists: harbor-postgres
+            envlists: harbor-postgres
+            cmd: "postgres,-c,max_connections={{ postgres_max_connections }}"
+            shm-size: "{{ postgres_shm_size }}"
+            stop-time: "{{ postgres_stop_time }}"
+            restart-policy: on-failure
+            start-on-boot: true
+            logging: true
+            comment: "{{ rose_harbor_comment }}"
+          - name: harbor-valkey
+            remote-image: "{{ valkey_image }}"
+            interface: veth-harbor-valkey
+            root-dir: "{{ harbor_btrfs_mount }}/containers/harbor-valkey"
+            mountlists: harbor-valkey
+            cmd: "valkey-server,/run/secrets/valkey.conf"
+            restart-policy: on-failure
+            start-on-boot: true
+            logging: true
+            comment: "{{ rose_harbor_comment }}"
+          - name: harbor
+            remote-image: "{{ harbor_image }}"
+            interface: veth-harbor
+            root-dir: "{{ harbor_btrfs_mount }}/containers/harbor"
+            mountlists: harbor
+            envlists: harbor
+            restart-policy: on-failure
+            start-on-boot: true
+            logging: true
+            healthcheck-cmd: "curl --fail -s http://127.0.0.1:{{ harbor_http_port }}/api/v2.0/health"
+            healthcheck-interval: 10s
+            healthcheck-timeout: 5s
+            healthcheck-retries: 30
+            healthcheck-start-period: 90s
+            comment: "{{ rose_harbor_comment }}"
+
+    - name: Forward only HTTP and HTTPS to Harbor and isolate the bridge
+      community.routeros.api_modify:
+        <<: *routeros_api
+        path: "{{ item.path }}"
+        restrict:
+          - field: comment
+            regex: "^{{ rose_harbor_comment }}"
+        data: "{{ item.data }}"
+      loop:
+        - path: ip firewall nat
+          data:
+            - chain: srcnat
+              action: masquerade
+              src-address: "{{ harbor_bridge_network }}"
+              comment: "{{ rose_harbor_comment }} masquerade"
+            - chain: dstnat
+              action: dst-nat
+              protocol: tcp
+              dst-address: "{{ harbor_listen_address }}"
+              dst-port: "80"
+              to-addresses: "{{ harbor_container_ip }}"
+              to-ports: "{{ harbor_http_port | string }}"
+              comment: "{{ rose_harbor_comment }} http"
+            - chain: dstnat
+              action: dst-nat
+              protocol: tcp
+              dst-address: "{{ harbor_listen_address }}"
+              dst-port: "443"
+              to-addresses: "{{ harbor_container_ip }}"
+              to-ports: "{{ harbor_https_port | string }}"
+              comment: "{{ rose_harbor_comment }} https"
+        - path: ip firewall filter
+          data:
+            - chain: forward
+              action: accept
+              connection-state: established,related
+              comment: "{{ rose_harbor_comment }} established"
+            - chain: forward
+              action: accept
+              dst-address: "{{ harbor_container_ip }}"
+              protocol: tcp
+              dst-port: "{{ harbor_http_port }},{{ harbor_https_port }}"
+              comment: "{{ rose_harbor_comment }} harbor ports"
+            - chain: forward
+              action: drop
+              dst-address: "{{ harbor_bridge_network }}"
+              comment: "{{ rose_harbor_comment }} isolate bridge"
+
+    - name: Start databases, then Harbor, after configuration
+      when: not ansible_check_mode
+      block:
+        - name: Start PostgreSQL
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: start harbor-postgres
+
+        - name: Start Valkey
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: start harbor-valkey
+
+        - name: Start Harbor
+          community.routeros.api:
+            <<: *routeros_api
+            path: container
+            cmd: start harbor
+
+        - name: Wait for Harbor health
+          community.routeros.api_info:
+            <<: *routeros_api
+            path: container
+          register: rose_harbor_health
+          until: >-
+            (
+              rose_harbor_health.result
+              | selectattr('name', 'equalto', 'harbor')
+              | map(attribute='healthcheck-status')
+              | first
+              | default('')
+            ) is search('good|healthy')
+          retries: 36
+          delay: 10
