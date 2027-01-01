@@ -1,0 +1,99 @@
+# Bootstrap an issuer confined to OpenBao. Only cert-manager needs the CA key.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: openbao-bootstrap
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: openbao-ca
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  secretName: openbao-ca
+  isCA: true
+  commonName: Umapyoi OpenBao CA
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  usages:
+    - digital signature
+    - cert sign
+    - crl sign
+  issuerRef:
+    name: openbao-bootstrap
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: openbao-ca
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  ca:
+    secretName: openbao-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: openbao-server
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  secretName: openbao-server-tls
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    name: openbao-ca
+    kind: Issuer
+  ipAddresses:
+    - 127.0.0.1
+  dnsNames:
+    - localhost
+    - openbao
+    - openbao.openbao
+    - openbao.openbao.svc
+    - openbao.openbao.svc.cluster.local
+    - openbao-active
+    - openbao-active.openbao
+    - openbao-active.openbao.svc
+    - openbao-active.openbao.svc.cluster.local
+    - openbao-standby
+    - openbao-standby.openbao
+    - openbao-standby.openbao.svc
+    - openbao-standby.openbao.svc.cluster.local
+    - openbao-internal
+    - openbao-internal.openbao
+    - openbao-internal.openbao.svc
+    - openbao-internal.openbao.svc.cluster.local
+    - openbao-0.openbao-internal
+    - openbao-0.openbao-internal.openbao
+    - openbao-0.openbao-internal.openbao.svc
+    - openbao-0.openbao-internal.openbao.svc.cluster.local
+    - openbao-1.openbao-internal
+    - openbao-1.openbao-internal.openbao
+    - openbao-1.openbao-internal.openbao.svc
+    - openbao-1.openbao-internal.openbao.svc.cluster.local
+    - openbao-2.openbao-internal
+    - openbao-2.openbao-internal.openbao
+    - openbao-2.openbao-internal.openbao.svc
+    - openbao-2.openbao-internal.openbao.svc.cluster.local
