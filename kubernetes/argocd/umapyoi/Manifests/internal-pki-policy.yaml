@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: internal-pki-policy
+  namespace: argocd
+spec:
+  project: infra
+  source:
+    repoURL: git@github.com:acm-uic/IaC.git
+    targetRevision: main
+    path: kubernetes/argocd/umapyoi/internal-pki/policy
+  destination:
+    server: https://kubernetes.default.svc
+  # Manual sync only. Verify enforcement before provisioning any signing key.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+      - FailOnSharedResource=true

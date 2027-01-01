@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: internal-pki
+  namespace: argocd
+spec:
+  project: infra
+  source:
+    repoURL: git@github.com:acm-uic/IaC.git
+    targetRevision: main
+    path: kubernetes/argocd/umapyoi/internal-pki/resources
+  destination:
+    server: https://kubernetes.default.svc
+  # Manual sync. Keep the signer absent until policy and trust checks pass.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+      - FailOnSharedResource=true

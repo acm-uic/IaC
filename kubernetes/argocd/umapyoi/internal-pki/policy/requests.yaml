@@ -1,0 +1,44 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: internal-ca-requests.umapyoi.acmuic.org
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificaterequests"]
+  matchConditions:
+    - name: internal-ca
+      expression: >-
+        object.spec.issuerRef.name == 'umapyoi-internal-ca' ||
+        (oldObject != null && oldObject.spec.issuerRef.name == 'umapyoi-internal-ca')
+  validations:
+    # The API server authenticates the writer. Labels, owner references and the
+    # username inside the request alone cannot establish who generated the CSR.
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager' &&
+        request.namespace == 'pki-canary' &&
+        has(object.metadata.ownerReferences) &&
+        object.metadata.ownerReferences.exists(o,
+          o.apiVersion == 'cert-manager.io/v1' && o.kind == 'Certificate' &&
+          has(o.controller) && o.controller)
+      message: Only the cert-manager Certificate controller may submit internal CA requests.
+    - expression: >-
+        request.operation == 'CREATE' || object.spec == oldObject.spec
+      message: Internal CA request specs are immutable.
+    - expression: >-
+        (!has(object.spec.isCA) || !object.spec.isCA) &&
+        has(object.spec.usages) && object.spec.usages == ['digital signature', 'server auth'] &&
+        has(object.spec.duration) && duration(object.spec.duration) <= duration('720h')
+      message: Internal CA requests must be short-lived server leaves.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: internal-ca-requests.umapyoi.acmuic.org
+spec:
+  policyName: internal-ca-requests.umapyoi.acmuic.org
+  validationActions: [Deny]
