@@ -1,4 +1,7 @@
 ---
+global:
+  tlsDisable: false
+
 server:
   # Bootstrap with the Azure-assigned client ID before Argo CD syncs (see README).
   serviceAccount:
@@ -6,13 +9,24 @@ server:
     name: openbao
   extraLabels:
     azure.workload.identity/use: "true"
+  extraEnvironmentVars:
+    BAO_CACERT: /openbao/tls/ca.crt
+  readinessProbe:
+    path: /v1/sys/health?standbyok=true
   # Keep executable plugins separate from the Raft data on Ceph.
   volumes:
     - name: plugins
       emptyDir: {}
+    - name: server-tls
+      secret:
+        secretName: openbao-server-tls
+        defaultMode: 0440
   volumeMounts:
     - name: plugins
       mountPath: /openbao/plugins
+    - name: server-tls
+      mountPath: /openbao/tls
+      readOnly: true
   # A sealed pod must not block the other Raft peers from starting.
   podManagementPolicy: Parallel
   service:
@@ -23,6 +37,8 @@ server:
   ha:
     enabled: true
     replicas: 3
+    # Advertise a stable DNS name covered by the certificate instead of a pod IP.
+    apiAddr: "https://$(BAO_K8S_POD_NAME).openbao-internal.openbao.svc:8200"
     raft:
       enabled: true
       setNodeId: true
@@ -30,7 +46,9 @@ server:
         ui = true
 
         listener "tcp" {
-          tls_disable = 1
+          tls_cert_file = "/openbao/tls/tls.crt"
+          tls_key_file = "/openbao/tls/tls.key"
+          tls_auto_reload = true
           address = "[::]:8200"
           cluster_address = "[::]:8201"
         }

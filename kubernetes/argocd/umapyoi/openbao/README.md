@@ -44,12 +44,43 @@ node and a 10 GiB `ceph-rbd` claim. Two unsealed voters form a quorum.
    )
    ```
 
+## Internal TLS
+
+The Application picks up `tls.yaml` alongside the chart. cert-manager creates a
+private CA in `openbao` and issues one 90-day server certificate shared by the
+three pods. Only the server Secret is mounted. The server certificate covers
+loopback, the Services and the three Raft pod names. Add the new pod names and
+verify issuance before increasing the replica count.
+
+Once Argo CD has created the resources, verify the certificate and local HTTPS
+connection before initializing. Wait for `openbao-0` to be running first.
+
+```sh
+kubectl --context admin@umapyoi -n openbao wait --for=condition=Ready \
+  certificate/openbao-server --timeout=180s
+kubectl --context admin@umapyoi -n openbao exec openbao-0 -- bao status
+```
+
+A sealed server returns exit code 2 with a status report. The pods stay unready
+until unsealed. Resolve any TLS error before proceeding.
+
+For other workloads, use `https://openbao.openbao.svc:8200`. Distribute only the
+public CA certificate (`tls.crt` from `openbao-ca`) in a separate trust bundle.
+Point `BAO_CACERT` or the injected agent's CA setting at that file. Never copy
+either private key into client namespaces.
+
+Restrict access to the CA Secret and permission to request certificates or
+create pods in this namespace. Monitor both certificates. cert-manager renews
+the server certificate 15 days before expiry and OpenBao reloads the mounted
+files. Plan CA rotation separately, distributing both roots before switching
+issuers and reissuing the server certificate. See the
+[cert-manager CA guidance](https://cert-manager.io/docs/configuration/ca/).
+
 ## First initialization
 
 Use this procedure only with empty volumes. For existing Shamir-sealed Raft data,
 take a snapshot and follow [seal migration](https://openbao.org/docs/concepts/seal/#seal-migration).
-Standalone data requires a storage migration. The chart uses HTTP for the in-cluster
-API. Configure TLS before sending production secrets over the network.
+Standalone data requires a storage migration.
 
 1. Check that all three claims are bound and all servers are running. From
    `openbao-0`, confirm `bao status` shows the Azure Key Vault seal and
@@ -58,8 +89,16 @@ API. Configure TLS before sending production secrets over the network.
    inside **only `openbao-0`**. Distribute the recovery shares to separate custodians
    and secure the initial root token outside the cluster. Keep both out of logs and Git.
 3. Wait for `openbao-0` to unseal and become active. Inside `openbao-1` and then
-   `openbao-2`, run `bao operator raft join http://openbao-0.openbao-internal:8200`.
-   Each joining server uses the same Key Vault key to unseal automatically.
+   `openbao-2`, run the following command. Wait for each to unseal automatically
+   with the same Key Vault key before continuing.
+
+   ```sh
+   bao operator raft join -leader-ca-cert=@/openbao/tls/ca.crt \
+     https://openbao-0.openbao-internal.openbao.svc:8200
+   ```
+
+   `BAO_CACERT` verifies the local API connection. The join flag passes the CA
+   certificate to the server so it can verify the leader.
 4. Verify all pods are Ready. From an authenticated session, check that
    `bao operator raft list-peers` shows one leader and two followers, all voters.
 
