@@ -3,6 +3,44 @@
 Argo CD deploys three Raft servers in the `openbao` namespace. Each needs a distinct
 node and a 10 GiB `ceph-rbd` claim. Two unsealed voters form a quorum.
 
+## LAN web UI
+
+Open <https://bao.umapyoi.acmuic.org> from the LAN. Argo CD labels the
+`openbao` namespace with `umapyoi.acmuic.org/lan-routes=true`. The
+[HTTPRoute](routes.yaml) attaches only to the `https` listener of
+`gateway-system/internal`. LAN ExternalDNS publishes the hostname in BIND at
+`172.25.9.31`. The route covers the UI and the `/v1/` API it uses. OpenBao
+still requires authentication.
+
+The Gateway serves the existing wildcard certificate to browsers. Its
+`BackendTLSPolicy` verifies `openbao-active.openbao.svc` on port 8200 against
+the [public OpenBao CA certificate](gateway-ca.yaml). The Service follows
+the active Raft node. Server certificate renewals need no Git changes.
+When rotating the CA, add the new public root alongside the old one in
+`ca.crt` before switching issuers. Remove the old root only after all three
+servers present certificates signed by the new CA.
+
+After sync, check for `Accepted=True` and `ResolvedRefs=True` on the route
+and policy. Both LAN resolvers should return `172.25.9.31`, the public lookup
+should return no address, and the HTTPS request should reach `/ui/`.
+
+```sh
+kubectl --context admin@umapyoi -n openbao describe httproute/openbao backendtlspolicy/openbao-active
+host=bao.umapyoi.acmuic.org
+dig @172.25.9.33 +short "$host" A
+dig @172.25.9.34 +short "$host" A
+dig @1.1.1.1 +short "$host" A
+curl -fsSL -o /dev/null -w '%{http_code} %{url_effective}\n' "https://$host/"
+```
+
+To check isolation independently of DNS, run the following from the LAN.
+The public Gateway should reject the TLS handshake or return a routing
+error. It must never serve the OpenBao UI.
+
+```sh
+curl --resolve "$host:443:172.25.9.32" -sS -o /dev/null -w '%{http_code}\n' "https://$host/ui/"
+```
+
 ## Before the first sync
 
 1. Provision the `acm-general` Azure resources first. The `umapyoi-openbao`

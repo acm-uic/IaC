@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao-gateway-ca
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  # Public root from CertificateRequest/openbao-ca-1. Rotate with the OpenBao CA.
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBfjCCASSgAwIBAgIULZ7IOxLhhdgvkfx7S0HtYYK4ucUwCgYIKoZIzj0EAwIw
+    HTEbMBkGA1UEAxMSVW1hcHlvaSBPcGVuQmFvIENBMB4XDTI3MDEwMTA0MzQ1MVoX
+    DTM2MTIyOTA0MzQ1MVowHTEbMBkGA1UEAxMSVW1hcHlvaSBPcGVuQmFvIENBMFkw
+    EwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQ8O2U10SJuygVayNkj9bAUHyQMALi31j
+    PqH2WsfhICWd1wZ4Os0zLXHArvzFr2zAAT9UZJuct81jmaBcrMTyWqNCMEAwDgYD
+    VR0PAQH/BAQDAgGGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFCcpRwMEbFll
+    z8tnPDplV5cReLmiMAoGCCqGSM49BAMCA0gAMEUCIH/EeyywOZ/Hbh8/NxHQ5XiI
+    8GvRkZIvHpz3V2ggUN/PAiEAvCo6lPLtqWdhKHFtTXy56DEDBwR95RciRRAMjS7C
+    6tA=
+    -----END CERTIFICATE-----
